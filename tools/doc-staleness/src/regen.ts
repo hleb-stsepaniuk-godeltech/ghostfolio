@@ -341,6 +341,8 @@ export type PassRun =
 export interface PassesDeps {
   // check --docs-only, problems already formatted
   check: () => { ok: boolean; problems: string[] };
+  // Removes the docs from the working tree. They stay in git.
+  clearDocs: () => void;
   docs: string[];
   mode: 'scratch' | 'update';
   readDocs: () => Record<string, string | undefined>;
@@ -358,7 +360,9 @@ export interface PassesReport {
   warnings: string[];
 }
 
-// Runs the write pass, then the verify pass, then check. A pass that fails
+// Runs the write pass, then the verify pass, then check. In scratch mode the
+// docs are deleted first, so the write pass cannot keep their old text and a
+// doc it doesn't write fails as not written. A pass that fails
 // stops the regen, and the docs stay as it left them. The verify pass is
 // judged like an update against what the write pass wrote: it may leave a
 // doc as it is, but never delete one or drop a row ID.
@@ -382,6 +386,10 @@ export function runPasses(deps: PassesDeps): PassesReport {
 
     return report;
   };
+
+  if (deps.mode === 'scratch') {
+    deps.clearDocs();
+  }
 
   for (const pass of ['write', 'verify'] as const) {
     const prefix = pass === 'write' ? '' : 'verify pass: ';

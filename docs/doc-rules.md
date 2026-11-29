@@ -24,7 +24,8 @@ A citation is one inline code span: file, symbol, quoted fragment.
   - Right: "Tags are optional" citing the DTO member, `CreateOrderDto.tags "@IsOptional()"`. The member span holds its decorators.
   - If no fragment shows the claim, drop the claim.
 - Inside a table cell, escape every `|` in a fragment as `\|`.
-- A claim that needs two pieces of code gets two citations.
+- A claim that needs two pieces of code gets two citations. Each type, mode and value a row names counts as its own piece. Quantity set to 1 for Interest, Liability and Valuable cites each `setValue(1)` that sets it.
+- A comment is not code. A claim only a comment states, such as what a call reloads, is not made.
 
 ## Writing
 
@@ -57,7 +58,8 @@ Sections, in this order:
 ### Flow
 
 - One numbered main path, the most common way through the screen. Each step is one user action or one visible system response.
-- Each step names the rows that back it in brackets at the end: `[ACT-02, ACT-05]`. A step claims nothing beyond those rows. Add a row before a step claims something new.
+- Each step and branch names the rows that back it in brackets at the end: `[ACT-02, ACT-05]`. `check` fails one that names none. A step claims nothing beyond those rows. Add a row before a step claims something new.
+- A step that says "as for Buy" or "the fields match Interest" names the rows of every field it means.
 - Every exit in the code gets a branch: each permission, scope or missing-data check that sends the user away, per mode.
 - Branches come after the main path. Each has a label `**<step><letter>. <condition>.**`, such as `**9a. The user picks Valuable.**`. The step number is the main-flow step where the branch leaves.
 - A branch lists what happens differently, with its own bracketed rows, and ends with exactly one of these phrases:
@@ -97,7 +99,7 @@ For the developer changing this code. Code spans are fine anywhere. A code span 
 
 Sections, in this order:
 
-1. **Map.** Table `| File | Role | Source |`: each file of the source set that holds feature logic, and what it decides.
+1. **Map.** Table `| File | Role | Source |`: each file of the source set that holds feature logic, and what it decides. Each job a role names gets its own citation that shows it. Name fewer jobs rather than cite one line for four.
 2. **Lifecycle flow.** Numbered steps from the route to the request: what opens the dialog, what it gets, how the form is built, what happens on submit and on close. Each step cites its code.
 3. **Invariants and gotchas.** Table `| ID | Gotcha | Source |`, IDs `DEV-NN`. Things that break when someone changes the code without knowing them: ordering, timing, values sent only in one mode, hidden controls that still validate. A method that several handlers call, such as a sync method, gets a row that names every caller.
 4. **Adding an activity type.** Every place a new type must be added, as a numbered list with a citation per place. Find them by searching the source set for every quoted literal of an existing type, such as `'VALUABLE'` and `'LIABILITY'`. Each hit is a place, or the list says why not.

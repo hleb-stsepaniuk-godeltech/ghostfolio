@@ -103,7 +103,52 @@ export function checkDoc(
     }
   }
 
+  if (doc.owner === 'analyst') {
+    for (const { kind, line } of unbackedFlowBlocks(markdown)) {
+      report(
+        'format',
+        line,
+        `flow ${kind} names no rows, end it with [ID, ...]`
+      );
+    }
+  }
+
   return problems.sort((a, b) => a.line! - b.line!);
+}
+
+const FLOW_STEP = /^\d+\.\s/;
+const FLOW_BRANCH = /^\*\*\d+[a-z]\.\s/;
+const ROW_ID_REFERENCE = /\[[^\]]*\b[A-Z]+-\d+\b[^\]]*\]/;
+
+// Each main-flow step and branch of the analyst Flow section names the rows
+// that back it. A branch reference such as [9a] is not a row.
+function unbackedFlowBlocks(markdown: string) {
+  const lines = markdown.split('\n');
+  const start = lines.findIndex((line) => /^##\s+Flow\s*$/.test(line));
+
+  if (start === -1) {
+    return [];
+  }
+
+  const blocks: { kind: 'branch' | 'step'; line: number; text: string }[] = [];
+
+  for (let i = start + 1; i < lines.length && !/^##?\s/.test(lines[i]); i++) {
+    const line = lines[i];
+    const kind = FLOW_STEP.test(line)
+      ? 'step'
+      : FLOW_BRANCH.test(line)
+        ? 'branch'
+        : undefined;
+    const last = blocks.at(-1);
+
+    if (kind) {
+      blocks.push({ kind, line: i + 1, text: line });
+    } else if (last && line.trim() !== '' && lines[i - 1].trim() !== '') {
+      last.text += `\n${line}`;
+    }
+  }
+
+  return blocks.filter(({ text }) => !ROW_ID_REFERENCE.test(text));
 }
 
 // A template element inside its label is also in the label's piece, so a

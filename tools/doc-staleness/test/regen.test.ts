@@ -283,7 +283,8 @@ describe('runPasses', () => {
         { docs?: Record<string, string | undefined>; run: Error | PassRun }
       >
     >,
-    checkOk = true
+    checkOk = true,
+    mode: 'scratch' | 'update' = 'scratch'
   ) {
     let state: Record<string, string | undefined> = {
       'docs/a.md': rows('ACT-01'),
@@ -297,8 +298,12 @@ describe('runPasses', () => {
 
         return { ok: checkOk, problems: checkOk ? [] : ['line 3: broken'] };
       },
+      clearDocs: () => {
+        calls.push('clear');
+        state = { 'docs/a.md': undefined, 'docs/b.md': undefined };
+      },
       docs,
-      mode: 'scratch',
+      mode,
       readDocs: () => ({ ...state }),
       run: (pass) => {
         calls.push(pass);
@@ -330,7 +335,7 @@ describe('runPasses', () => {
       }
     });
 
-    assert.deepEqual(calls, ['write', 'verify', 'check']);
+    assert.deepEqual(calls, ['clear', 'write', 'verify', 'check']);
     assert.equal(report.ok, true);
     assert.equal(report.costUsd, 1.75);
     assert.deepEqual(report.problems, []);
@@ -349,7 +354,7 @@ describe('runPasses', () => {
       }
     });
 
-    assert.deepEqual(calls, ['write', 'verify', 'check']);
+    assert.deepEqual(calls, ['clear', 'write', 'verify', 'check']);
     assert.equal(report.ok, true);
   });
 
@@ -374,10 +379,10 @@ describe('runPasses', () => {
       write: { docs: { 'docs/b.md': 'new b' }, run: ok('Wrote b.', 1) }
     });
 
-    assert.deepEqual(calls, ['write']);
+    assert.deepEqual(calls, ['clear', 'write']);
     assert.equal(report.ok, false);
     assert.equal(report.costUsd, 1);
-    assert.deepEqual(report.problems, ['docs/a.md was not rewritten']);
+    assert.deepEqual(report.problems, ['docs/a.md was not written']);
   });
 
   test('a verify pass that drops a row fails before the check', () => {
@@ -392,7 +397,7 @@ describe('runPasses', () => {
       }
     });
 
-    assert.deepEqual(calls, ['write', 'verify']);
+    assert.deepEqual(calls, ['clear', 'write', 'verify']);
     assert.equal(report.ok, false);
     assert.equal(report.costUsd, 1.5);
     assert.deepEqual(report.problems, [
@@ -448,7 +453,7 @@ describe('runPasses', () => {
       }
     });
 
-    assert.deepEqual(calls, ['write']);
+    assert.deepEqual(calls, ['clear', 'write']);
     assert.equal(report.credential, 'rejected');
     assert.deepEqual(report.problems, ['credential rejected: Invalid API key']);
   });
@@ -458,7 +463,7 @@ describe('runPasses', () => {
       write: { run: { kind: 'no-credential', message: 'No credential.' } }
     });
 
-    assert.deepEqual(calls, ['write']);
+    assert.deepEqual(calls, ['clear', 'write']);
     assert.equal(report.credential, 'missing');
     assert.deepEqual(report.problems, ['No credential.']);
   });
@@ -478,6 +483,31 @@ describe('runPasses', () => {
     ]);
   });
 
+  test('scratch mode deletes the docs before the write pass', () => {
+    const { report } = setup({
+      write: {
+        docs: { 'docs/a.md': rows('ACT-01') },
+        run: ok('Kept the old text.', 1)
+      }
+    });
+
+    assert.deepEqual(report.problems, ['docs/b.md was not written']);
+  });
+
+  test('update mode keeps the docs for the write pass', () => {
+    const { calls, report } = setup(
+      {
+        verify: { run: ok('Done.', 0.5) },
+        write: { docs: { 'docs/b.md': 'new b' }, run: ok('Edited b.', 1) }
+      },
+      true,
+      'update'
+    );
+
+    assert.deepEqual(calls, ['write', 'verify', 'check']);
+    assert.equal(report.ok, true);
+  });
+
   test('a verify pass that crashes keeps the write summary', () => {
     const { calls, report } = setup({
       verify: { run: new Error('spawnSync claude ETIMEDOUT') },
@@ -487,7 +517,7 @@ describe('runPasses', () => {
       }
     });
 
-    assert.deepEqual(calls, ['write', 'verify']);
+    assert.deepEqual(calls, ['clear', 'write', 'verify']);
     assert.equal(report.ok, false);
     assert.equal(report.summary, 'Wrote.');
     assert.equal(report.costUsd, null);

@@ -276,6 +276,22 @@ function runRegen(id: string): RegenReport {
 
   const config = loadRegenConfig(REPO_ROOT);
   const docs = manifest.docs.map(({ path }) => path);
+
+  // Scratch mode deletes the docs, so a missing credential must stop first
+  try {
+    claudeEnv(process.env, '');
+  } catch (error) {
+    return {
+      costUsd: null,
+      credential: 'missing',
+      id,
+      mode,
+      ok: false,
+      problems: [(error as Error).message],
+      summary: ''
+    };
+  }
+
   const result = runPasses({
     check: () => {
       const checked = checkManifest(createFsRepo(REPO_ROOT), manifest, {
@@ -289,6 +305,11 @@ function runRegen(id: string): RegenReport {
         ok: checked.ok,
         problems: checked.problems.map(formatProblem)
       };
+    },
+    clearDocs: () => {
+      for (const path of docs) {
+        rmSync(join(REPO_ROOT, path), { force: true });
+      }
     },
     docs,
     mode,

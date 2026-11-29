@@ -30,13 +30,15 @@ Read the code, not the names. A method called `isEligible` decides what its body
 
 Work through the docs row by row. Fix each problem as you find it, with Edit.
 
-1. Re-read the code each citation points at, in full, including any helper it calls. List every clause of every condition. Fix the row until it names each one.
-2. A claim that needs two pieces of code has two citations. Add the missing one.
-3. For a row about a control, find every place that sets, enables, disables or validates it. Include each subscription to its changes and each path that fires it, as `docs/doc-rules.md` says. Fix the row until it holds on every path.
-4. Compare rows that describe the same behaviour, such as a rule and a footnote, or an analyst rule and a gotcha. Make their conditions match.
-5. For each flow step and branch, check that every claim is in a named row. Add the row or cut the claim.
-6. Check that every exit in the host and the dialog has a branch, for every mode.
-7. Search the source set for each type literal and compare the hits with "Adding an activity type".
+1. Split each row, cell, footnote and step into its claims: one per type, mode, value and condition it names. Write the list out before you judge the row.
+2. For each claim, find the code that decides it and re-read it in full, including any helper it calls. List every clause of every condition. Fix the row until it names each one.
+3. Each claim has a citation that shows it. A citation of the Valuable branch doesn't show what the Interest branch sets. Add the missing one.
+4. For each subscription in the source set, write out every path that fires it: the user's change, each `setValue` or `updateValueAndValidity` call at open in add, clone and update mode, and each other subscription that sets the control. Then check each row about that control on each path. A row that says "opens unchanged" or "picking an asset" is wrong when an open path changes it too.
+5. A claim about code outside the source set, or one only a comment states, is cut.
+6. Compare rows that describe the same behaviour, such as a rule and a footnote, or an analyst rule and a gotcha. Make their conditions match.
+7. For each flow step and branch, check that every claim is in a named row. Add the row or cut the claim.
+8. Check that every exit in the host and the dialog has a branch, for every mode.
+9. Search the source set for each type literal and compare the hits with "Adding an activity type".
 
 ## 4. Cover
 

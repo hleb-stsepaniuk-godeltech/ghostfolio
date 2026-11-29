@@ -372,6 +372,66 @@ describe('analyst doc', () => {
   });
 });
 
+describe('Flow section', () => {
+  const flow = (...lines: string[]) =>
+    ['# Feature', '', '## Flow', '', ...lines, '', '## Rules', ''].join('\n');
+
+  test('passes when every step and branch names its rows', () => {
+    assert.deepEqual(
+      check(
+        'analyst',
+        flow(
+          '1. The user opens it. [ACT-01]',
+          '2. The dialog opens',
+          '   with a wrapped line. [ACT-02, Q-01]',
+          '',
+          '**1a. The user clones.** It loads. [ACT-03] Continues at step 2.'
+        )
+      ),
+      []
+    );
+  });
+
+  test('fails a step or branch without a row reference', () => {
+    assert.deepEqual(
+      check(
+        'analyst',
+        flow(
+          '1. The user opens it. [ACT-01]',
+          '2. The dialog opens.',
+          '',
+          '**1a. The user clones.** Continues at step 2.',
+          '',
+          'A plain paragraph needs none.'
+        )
+      ).map(({ kind, line, message }) => ({ kind, line, message })),
+      [
+        {
+          kind: 'format',
+          line: 6,
+          message: 'flow step names no rows, end it with [ID, ...]'
+        },
+        {
+          kind: 'format',
+          line: 8,
+          message: 'flow branch names no rows, end it with [ID, ...]'
+        }
+      ]
+    );
+  });
+
+  test('a branch reference alone does not count as a row', () => {
+    assert.equal(
+      check('analyst', flow('1. As in [9a]. Continues at step 2.')).length,
+      1
+    );
+  });
+
+  test('the developer doc is not checked', () => {
+    assert.deepEqual(check('developer', flow('1. The host loads.')), []);
+  });
+});
+
 describe('markdown edge cases', () => {
   const BROKEN = '`lib/permissions.ts nope "x"`';
 
