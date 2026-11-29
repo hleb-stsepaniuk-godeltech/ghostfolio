@@ -1,9 +1,16 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { checkManifest, recordState, type CheckResult } from './check.ts';
+import {
+  credentialProblem,
+  formatProblem,
+  renderComment,
+  triage,
+  type RegenReport
+} from './ci.ts';
 import { changedFiles, changesSince, headCommit, sourceDiff } from './git.ts';
 import { findManifests, saveManifest } from './manifest.ts';
 import {
@@ -26,7 +33,12 @@ const USAGE = `Usage: node tools/doc-staleness/src/cli.ts <command>
   sources <id>                    the source set with the hash mode of each entry
   plan <id>                       what regen must do, as JSON
   diff <id>                       the source-set diff an update run reads
-  regen <id>                      run /regen-docs headless, then check the docs`;
+  regen <id>                      run /regen-docs headless, then check the docs
+  ci --out <file> --comment <file>
+                                  check every doc, regen the stale ones and
+                                  record them when all pass, exit 1 otherwise.
+                                  Writes the reports as JSON and the PR comment
+                                  as markdown, empty when every doc was fresh`;
 
 class UsageError extends Error {}
 
@@ -86,11 +98,7 @@ function check(args: string[]) {
 
 function printProblems(result: CheckResult) {
   for (const problem of result.problems) {
-    const where = problem.doc
-      ? `${problem.doc}${problem.line ? `:${problem.line}` : ''}: `
-      : '';
-
-    console.log(`  ${problem.kind}: ${where}${problem.message}`);
+    console.log(`  ${formatProblem(problem)}`);
   }
 }
 
@@ -136,8 +144,7 @@ function diff([id]: string[]) {
 // The model writes the docs, this script decides whether it runs and whether
 // the result passes. A fresh doc never starts a run, so it costs nothing.
 function regen([id]: string[]) {
-  const { manifest } = getManifest(id);
-  const { changed, mode, reason } = getPlan(id);
+  const { mode } = getPlan(id);
 
   if (mode === 'fresh') {
     console.log(`fresh ${id}, nothing to regen`);
@@ -145,11 +152,55 @@ function regen([id]: string[]) {
     return 0;
   }
 
+  const report = runRegen(id!);
+
+  for (const problem of report.problems) {
+    console.error(`FAIL    ${problem}`);
+  }
+
+  return report.ok ? 0 : 1;
+}
+
+// Runs /regen-docs for a doc that is not fresh and reports what happened.
+// The docs are left as the run wrote them, also when it failed.
+function runRegen(id: string): RegenReport {
+  const { manifest } = getManifest(id);
+  const { changed, mode, reason } = getPlan(id);
+
+  if (mode === 'fresh') {
+    throw new Error(`${id} is fresh, there is nothing to regen`);
+  }
+
+  const report: RegenReport = {
+    costUsd: null,
+    credential: null,
+    id,
+    mode,
+    ok: false,
+    problems: [],
+    summary: ''
+  };
+
   console.log(
     mode === 'scratch'
       ? `regen ${id} from scratch: ${reason}`
       : `update ${id}: ${changed!.length} changed source file(s)`
   );
+
+  let env: ReturnType<typeof claudeEnv>;
+  const configDir = mkdtempSync(join(tmpdir(), 'doc-regen-'));
+
+  try {
+    env = claudeEnv(process.env, configDir);
+  } catch (error) {
+    rmSync(configDir, { force: true, recursive: true });
+
+    return {
+      ...report,
+      credential: 'missing',
+      problems: [(error as Error).message]
+    };
+  }
 
   const docs = manifest.docs.map(({ path }) => path);
   const readDocs = () => {
@@ -158,7 +209,6 @@ function regen([id]: string[]) {
     return Object.fromEntries(docs.map((path) => [path, repo.readFile(path)]));
   };
   const before = readDocs();
-  const configDir = mkdtempSync(join(tmpdir(), 'doc-regen-'));
   const run = (() => {
     try {
       return spawnSync(
@@ -167,7 +217,7 @@ function regen([id]: string[]) {
         {
           cwd: REPO_ROOT,
           encoding: 'utf8',
-          env: claudeEnv(process.env, configDir),
+          env,
           maxBuffer: 64 * 1024 * 1024,
           stdio: ['ignore', 'pipe', 'inherit'],
           timeout: REGEN_TIMEOUT_MS
@@ -183,6 +233,8 @@ function regen([id]: string[]) {
   }
 
   let output: {
+    api_error_status?: number;
+    api_error_type?: string;
     is_error?: boolean;
     permission_denials?: { tool_name?: string }[];
     result?: string;
@@ -192,13 +244,21 @@ function regen([id]: string[]) {
   try {
     output = JSON.parse(run.stdout);
   } catch {
-    console.error(`claude printed no JSON result:\n${run.stdout}`);
-
-    return 1;
+    return {
+      ...report,
+      problems: [`claude printed no JSON result:\n${run.stdout}`]
+    };
   }
 
-  console.log(output.result ?? '');
-  console.log(`cost: ${output.total_cost_usd ?? 'unknown'} USD`);
+  report.summary = output.result ?? '';
+  report.costUsd = output.total_cost_usd ?? null;
+  report.credential = credentialProblem(output);
+  console.log(report.summary);
+  console.log(`cost: ${report.costUsd ?? 'unknown'} USD`);
+
+  if (report.credential) {
+    return { ...report, problems: [`credential rejected: ${report.summary}`] };
+  }
 
   const { problems, warnings } = assessRun({
     after: readDocs(),
@@ -215,11 +275,7 @@ function regen([id]: string[]) {
   }
 
   if (problems.length > 0) {
-    for (const problem of problems) {
-      console.error(`FAIL    ${problem}`);
-    }
-
-    return 1;
+    return { ...report, problems };
   }
 
   const result = checkManifest(createFsRepo(REPO_ROOT), manifest, {
@@ -229,7 +285,87 @@ function regen([id]: string[]) {
   console.log(`${result.ok ? 'checked' : 'FAIL   '} ${id}`);
   printProblems(result);
 
-  return result.ok ? 0 : 1;
+  return {
+    ...report,
+    ok: result.ok,
+    problems: result.problems.map(formatProblem)
+  };
+}
+
+function optionValue(args: string[], name: string) {
+  const index = args.indexOf(name);
+  const value = index === -1 ? undefined : args[index + 1];
+
+  if (!value || value.startsWith('--')) {
+    throw new UsageError(`Missing ${name} <file>`);
+  }
+
+  return value;
+}
+
+// The whole CI run short of git: the workflow commits what this leaves in the
+// working tree, and only when it exits 0
+function ci(args: string[]) {
+  const out = optionValue(args, '--out');
+  const commentPath = optionValue(args, '--comment');
+  const repo = createFsRepo(REPO_ROOT);
+  const manifests = findManifests(REPO_ROOT);
+  const { broken, stale } = triage(
+    manifests.map(({ manifest }) => checkManifest(repo, manifest))
+  );
+  const reports: RegenReport[] = [];
+
+  for (const id of stale) {
+    // A crash, such as a timed-out run, fails this doc but keeps the reports
+    // and the comment of the others
+    let report: RegenReport;
+
+    try {
+      report = runRegen(id);
+    } catch (error) {
+      console.error(`FAIL    ${id}: ${(error as Error).message}`);
+      report = {
+        costUsd: null,
+        credential: null,
+        id,
+        mode: null,
+        ok: false,
+        problems: [`error: ${(error as Error).message}`],
+        summary: ''
+      };
+    }
+
+    reports.push(report);
+
+    // A credential problem fails every other doc the same way
+    if (report.credential) {
+      break;
+    }
+  }
+
+  const ok = broken.length === 0 && reports.every((report) => report.ok);
+
+  if (ok) {
+    for (const { id } of reports) {
+      record([id]);
+    }
+  }
+
+  const { GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_SERVER_URL } = process.env;
+  const runUrl =
+    GITHUB_SERVER_URL && GITHUB_REPOSITORY && GITHUB_RUN_ID
+      ? `${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}`
+      : undefined;
+
+  writeFileSync(out, `${JSON.stringify({ broken, ok, reports }, null, 2)}\n`);
+  writeFileSync(commentPath, renderComment({ broken, reports }, runUrl) ?? '');
+
+  for (const result of broken) {
+    console.log(`FAIL  ${result.id}, sources unchanged`);
+    printProblems(result);
+  }
+
+  return ok ? 0 : 1;
 }
 
 function record([id]: string[]) {
@@ -285,6 +421,7 @@ function sources([id]: string[]) {
 const commands: Record<string, (args: string[]) => number> = {
   changed,
   check,
+  ci,
   diff,
   plan,
   record,
