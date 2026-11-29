@@ -52,6 +52,8 @@ List what the code decides that a reader acts on. Go through the source set, not
 
 Each item needs a row that states it. Add a missing one at the end of its table with the next free ID, and name it in the flow step it belongs to. In update mode, cover only what the source diff adds or changes.
 
+Then run steps 1 to 5 of section 3 on every row, step and footnote you added or changed here. A new row gets the same check as an old one.
+
 ## 5. Rules for edits
 
 - Edit only the doc paths in the plan, with Edit. Never edit code, the manifest or the rules, and never run `record`.

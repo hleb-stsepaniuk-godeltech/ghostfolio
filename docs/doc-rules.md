@@ -18,7 +18,7 @@ A citation is one inline code span: file, symbol, quoted fragment.
   - Angular template: the value of a `formControlName`, or a method the template calls from an event binding, such as `onSubmit`. The span covers the element, the start tags of its ancestor elements, the control-flow blocks around it, and the whole label of its field. Quote an ancestor's `[class.d-none]` or a label's `@case` through the control inside it.
   - Prisma: an enum name.
 - The fragment is copied from the code inside that symbol. Whitespace differences are ignored. It runs to the last quote, so it may contain quotes.
-- The fragment matches exactly once in the symbol. `check` fails a fragment that matches twice, since it leaves open which line the claim rests on. Quote a longer fragment.
+- The fragment matches exactly once in the symbol. `check` fails a fragment that matches twice, since it leaves open which line the claim rests on. Quote a longer fragment that still holds the line showing the claim: add the line before or after it, never swap it for a neighbour.
 - Quote the smallest fragment that shows the claim: the condition, the value, the call. A fragment that resolves but doesn't show the claim is a wrong citation.
   - Wrong: "Tags are optional" citing `tags "gf-tags-selector"`. It names the element and shows nothing about optional.
   - Right: "Tags are optional" citing the DTO member, `CreateOrderDto.tags "@IsOptional()"`. The member span holds its decorators.
@@ -60,6 +60,7 @@ Sections, in this order:
 - One numbered main path, the most common way through the screen. Each step is one user action or one visible system response.
 - Each step and branch names the rows that back it in brackets at the end: `[ACT-02, ACT-05]`. `check` fails one that names none. A step claims nothing beyond those rows. Add a row before a step claims something new.
 - A step that says "as for Buy" or "the fields match Interest" names the rows of every field it means.
+- A step that says a field is hidden, set or locked names the row that says so. A row that states only the value doesn't back "hidden".
 - Every exit in the code gets a branch: each permission, scope or missing-data check that sends the user away, per mode.
 - Branches come after the main path. Each has a label `**<step><letter>. <condition>.**`, such as `**9a. The user picks Valuable.**`. The step number is the main-flow step where the branch leaves.
 - A branch lists what happens differently, with its own bracketed rows, and ends with exactly one of these phrases:
