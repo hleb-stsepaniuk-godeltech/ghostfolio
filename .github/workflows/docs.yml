@@ -1,0 +1,138 @@
+name: Docs
+
+# Keeps the feature docs fresh on every PR. A fresh PR stops after `check`
+# and costs nothing. A stale one is regenerated, checked, recorded and
+# committed onto the PR branch as the bot.
+
+on:
+  pull_request:
+
+concurrency:
+  group: docs-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+  pull-requests: write
+  statuses: write
+
+jobs:
+  # Rulesets (#8) require this job's name as a status. The bot commit gets
+  # the same context through the API, since a push with the default token
+  # starts no workflow run.
+  docs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      BRANCH: ${{ github.head_ref }}
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.pull_request.number }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      STATUS_CONTEXT: docs
+    steps:
+      # The event's head commit, not the merge ref: the bot commit goes on
+      # top of it, and a branch that moved since rejects the push
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Use Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: 'npm'
+
+      # The doc tool parses TypeScript with the repo's own compiler
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Claude Code
+        run: npm install --global @anthropic-ai/claude-code@2.1.332
+
+      # Trimming the token is done by the tool, a pasted newline breaks auth.
+      # Fork PRs get no secrets, which the tool reports when a doc is stale.
+      - name: Check and regen
+        id: regen
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          DOC_REGEN_MODEL: ${{ vars.DOC_REGEN_MODEL }}
+        run: |
+          set +e
+          node tools/doc-staleness/src/cli.ts ci \
+            --out "$RUNNER_TEMP/docs.json" \
+            --comment "$RUNNER_TEMP/docs-comment.md"
+          echo "exit=$?" >> "$GITHUB_OUTPUT"
+          if [ -f "$RUNNER_TEMP/docs-comment.md" ]; then
+            cat "$RUNNER_TEMP/docs-comment.md" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "The docs tool crashed, see the log." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # A fork PR's token cannot comment, the job summary still has it
+      - name: Post findings
+        if: steps.regen.outputs.exit != '0'
+        run: |
+          if [ -s "$RUNNER_TEMP/docs-comment.md" ] && [ -n "$PR" ]; then
+            gh pr comment "$PR" --body-file "$RUNNER_TEMP/docs-comment.md" ||
+              echo "::warning::Could not comment on the PR, see the job summary"
+          fi
+          echo "::error::Docs check failed, nothing was committed. See the job summary."
+          exit 1
+
+      - name: Commit and push
+        id: push
+        if: steps.regen.outputs.exit == '0'
+        run: |
+          if [ -z "$(git status --porcelain -- docs)" ]; then
+            echo "Docs are fresh, nothing to commit"
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          ids=$(jq -r '[.reports[].id] | join(", ")' "$RUNNER_TEMP/docs.json")
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- docs
+          git commit --quiet -m "Regen docs: $ids"
+
+          # Never force. A rejected push means the branch moved, and the run
+          # for the newer commit regenerates against it.
+          if ! git push origin "HEAD:refs/heads/$BRANCH"; then
+            git fetch --quiet origin "$BRANCH"
+            if [ "$(git rev-parse FETCH_HEAD)" != "$(git rev-parse HEAD~1)" ]; then
+              echo "::notice::$BRANCH moved during the run, the newer run takes over"
+              echo "pushed=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "::error::Push to $BRANCH was rejected"
+            exit 1
+          fi
+
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+
+      # No workflow runs on the bot commit, so this job checks it and posts
+      # the required status itself
+      - name: Check the bot commit
+        if: steps.push.outputs.pushed == 'true'
+        run: |
+          if node tools/doc-staleness/src/cli.ts check; then
+            state=success
+            description='Docs are fresh'
+          else
+            state=failure
+            description='Docs check failed on the bot commit'
+          fi
+
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$(git rev-parse HEAD)" \
+            -f state="$state" \
+            -f context="$STATUS_CONTEXT" \
+            -f description="$description" \
+            -f target_url="$RUN_URL"
+
+          [ "$state" = success ]
+
+      - name: Post change summary
+        if: ${{ !cancelled() && steps.push.outputs.pushed == 'true' && env.PR != '' }}
+        run: gh pr comment "$PR" --body-file "$RUNNER_TEMP/docs-comment.md"
