@@ -1,0 +1,262 @@
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+
+import { checkManifest, recordState } from '../src/check.ts';
+import {
+  assessRun,
+  claudeArgs,
+  claudeEnv,
+  regenPlan,
+  type RegenConfig
+} from '../src/regen.ts';
+import { edit, makeManifest, makeRepo } from './fixture.ts';
+
+describe('regenPlan', () => {
+  test('writes from scratch when never recorded', () => {
+    const plan = regenPlan(makeRepo(), makeManifest());
+
+    assert.equal(plan.mode, 'scratch');
+    assert.equal(plan.reason, 'never recorded');
+    assert.equal(plan.since, null);
+  });
+
+  test('writes from scratch when the prompt or the rules changed', () => {
+    const manifest = recordState(makeRepo(), makeManifest(), 'abc123');
+    const plan = regenPlan(
+      makeRepo({ 'prompts/rules.md': 'new rules' }),
+      manifest
+    );
+
+    assert.equal(plan.mode, 'scratch');
+    assert.equal(plan.reason, 'regen prompt or doc rules changed');
+  });
+
+  test('a prompt change wins over a source change', () => {
+    const manifest = recordState(makeRepo(), makeManifest(), 'abc123');
+    const plan = regenPlan(
+      makeRepo({
+        ...edit('lib/services/data.service.ts', 'return id;', 'return 1;'),
+        'prompts/rules.md': 'new rules'
+      }),
+      manifest
+    );
+
+    assert.equal(plan.mode, 'scratch');
+  });
+
+  test('updates since the verified commit when only sources changed', () => {
+    const manifest = recordState(makeRepo(), makeManifest(), 'abc123');
+    const plan = regenPlan(
+      makeRepo(edit('lib/services/data.service.ts', 'return id;', 'return 1;')),
+      manifest
+    );
+
+    assert.equal(plan.mode, 'update');
+    assert.equal(plan.since, 'abc123');
+  });
+
+  test('has nothing to do when fresh', () => {
+    const repo = makeRepo();
+    const plan = regenPlan(repo, recordState(repo, makeManifest(), 'abc123'));
+
+    assert.equal(plan.mode, 'fresh');
+  });
+
+  test('lists the docs and the source set', () => {
+    const plan = regenPlan(
+      makeRepo({ 'docs/feature/developer.md': null }),
+      makeManifest()
+    );
+
+    assert.deepEqual(plan.docs, [
+      { exists: true, owner: 'analyst', path: 'docs/feature/analyst.md' },
+      { exists: false, owner: 'developer', path: 'docs/feature/developer.md' }
+    ]);
+    assert.deepEqual(
+      plan.sources.find(
+        ({ file }) => file === 'app/feature/dialog/dialog.html'
+      ),
+      { file: 'app/feature/dialog/dialog.html', mode: 'full' }
+    );
+    assert.deepEqual(
+      plan.sources.find(({ file }) => file === 'lib/services/data.service.ts'),
+      {
+        file: 'lib/services/data.service.ts',
+        mode: 'parts',
+        parts: ['member:DataService.fetchActivity']
+      }
+    );
+    assert.deepEqual(plan.prompts, ['prompts/regen.md', 'prompts/rules.md']);
+  });
+});
+
+describe('check --docs-only', () => {
+  test('skips staleness', () => {
+    const result = checkManifest(makeRepo(), makeManifest(), {
+      docsOnly: true
+    });
+
+    assert.deepEqual(result, { id: 'feature', ok: true, problems: [] });
+  });
+
+  test('still reports doc problems', () => {
+    const renamed = makeRepo(
+      edit(
+        'app/feature/dialog/dialog.component.ts',
+        'public submit(',
+        'public save('
+      )
+    );
+    const result = checkManifest(renamed, makeManifest(), { docsOnly: true });
+
+    assert.equal(result.ok, false);
+    assert.deepEqual(
+      result.problems.map(({ kind }) => kind),
+      ['citation']
+    );
+  });
+});
+
+describe('claudeArgs', () => {
+  const config: RegenConfig = {
+    allowedTools: ['Read', 'Grep'],
+    model: 'some-model',
+    modelEnv: 'DOC_REGEN_MODEL'
+  };
+
+  test('runs the slash command headless with the configured model', () => {
+    const args = claudeArgs(config, makeManifest(), {});
+
+    assert.deepEqual(args.slice(0, 2), ['-p', '/regen-docs feature']);
+    assert.equal(args[args.indexOf('--model') + 1], 'some-model');
+    assert.equal(args[args.indexOf('--output-format') + 1], 'json');
+    assert.equal(args[args.indexOf('--setting-sources') + 1], 'project');
+  });
+
+  test('the model variable overrides the config', () => {
+    const args = claudeArgs(config, makeManifest(), {
+      DOC_REGEN_MODEL: ' other-model\n'
+    });
+
+    assert.equal(args[args.indexOf('--model') + 1], 'other-model');
+  });
+
+  test('may write only the docs of the manifest', () => {
+    const args = claudeArgs(config, makeManifest(), {});
+    const tools = args.slice(args.indexOf('--allowedTools') + 1);
+
+    assert.deepEqual(tools, [
+      'Read',
+      'Grep',
+      'Edit(docs/feature/analyst.md)',
+      'Write(docs/feature/analyst.md)',
+      'Edit(docs/feature/developer.md)',
+      'Write(docs/feature/developer.md)'
+    ]);
+  });
+});
+
+describe('claudeEnv', () => {
+  test('isolates the run from the user config of the machine', () => {
+    const env = claudeEnv(
+      { CLAUDE_CODE_OAUTH_TOKEN: 'token', HOME: '/home' },
+      '/tmp/x'
+    );
+
+    assert.equal(env.CLAUDE_CONFIG_DIR, '/tmp/x');
+    assert.equal(env.HOME, '/home');
+  });
+
+  test('trims the token', () => {
+    const env = claudeEnv({ CLAUDE_CODE_OAUTH_TOKEN: ' token\n' }, '/tmp/x');
+
+    assert.equal(env.CLAUDE_CODE_OAUTH_TOKEN, 'token');
+  });
+
+  test('accepts an API key', () => {
+    const env = claudeEnv({ ANTHROPIC_API_KEY: 'key' }, '/tmp/x');
+
+    assert.equal(env.ANTHROPIC_API_KEY, 'key');
+  });
+
+  test('fails with instructions without a credential', () => {
+    assert.throws(
+      () => claudeEnv({ CLAUDE_CODE_OAUTH_TOKEN: '  ' }, '/tmp/x'),
+      /claude setup-token/
+    );
+  });
+});
+
+describe('assessRun', () => {
+  const docs = ['docs/a.md', 'docs/b.md'];
+  const ok = { is_error: false, status: 0 };
+
+  test('passes when the run rewrote every doc', () => {
+    assert.deepEqual(
+      assessRun({
+        ...ok,
+        after: { 'docs/a.md': 'new a', 'docs/b.md': 'new b' },
+        before: { 'docs/a.md': 'old a', 'docs/b.md': undefined },
+        docs,
+        permissionDenials: []
+      }),
+      { problems: [], warnings: [] }
+    );
+  });
+
+  test('fails when a doc was left as it was', () => {
+    assert.deepEqual(
+      assessRun({
+        ...ok,
+        after: { 'docs/a.md': 'old a', 'docs/b.md': 'new b' },
+        before: { 'docs/a.md': 'old a', 'docs/b.md': 'old b' },
+        docs,
+        permissionDenials: []
+      }),
+      { problems: ['docs/a.md was not rewritten'], warnings: [] }
+    );
+  });
+
+  test('fails when a doc is missing after the run', () => {
+    assert.deepEqual(
+      assessRun({
+        ...ok,
+        after: { 'docs/a.md': 'new a', 'docs/b.md': undefined },
+        before: { 'docs/a.md': undefined, 'docs/b.md': undefined },
+        docs,
+        permissionDenials: []
+      }),
+      { problems: ['docs/b.md was not written'], warnings: [] }
+    );
+  });
+
+  test('warns about a denied tool call', () => {
+    assert.deepEqual(
+      assessRun({
+        ...ok,
+        after: { 'docs/a.md': 'new a', 'docs/b.md': 'new b' },
+        before: {},
+        docs,
+        permissionDenials: [{ tool_name: 'Bash' }]
+      }),
+      { problems: [], warnings: ['1 tool call denied: Bash'] }
+    );
+  });
+
+  test('fails on an error result, even with exit status 0', () => {
+    assert.deepEqual(
+      assessRun({
+        after: { 'docs/a.md': 'a', 'docs/b.md': 'b' },
+        before: {},
+        docs,
+        is_error: true,
+        permissionDenials: [],
+        status: 0
+      }),
+      {
+        problems: ['claude reported an error (exit 0)'],
+        warnings: []
+      }
+    );
+  });
+});

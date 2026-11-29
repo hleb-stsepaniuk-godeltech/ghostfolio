@@ -200,7 +200,60 @@ function callsMethod(handler: AST, name: string) {
 // binding calls <name>(). Its span is the element, the start tags of its
 // ancestor elements and the headers of the control-flow blocks around it,
 // innermost first. Visibility sits on ancestor wrappers as [class.d-none],
-// so the element alone would miss it.
+// so the element alone would miss it. The field's label is part of the span
+// as well, whole, since a label often switches on the type next to the
+// control rather than around it. The field is the nearest ancestor with a
+// <label> or <mat-label> child, blocks in between included. An ancestor with
+// several labels is ambiguous and gives none, so a citation can't borrow the
+// label of a neighbouring field. A <label> around the control counts too.
+const LABELS = new Set(['label', 'mat-label']);
+
+// The child lists of a control-flow block, every branch and case included
+function blockChildren(node: TmplAstNode): TmplAstNode[][] {
+  if (node instanceof TmplAstIfBlock) {
+    return node.branches.map((branch) => branch.children);
+  }
+
+  if (node instanceof TmplAstSwitchBlock) {
+    return node.groups.map((group) => group.children);
+  }
+
+  if (node instanceof TmplAstForLoopBlock) {
+    return [node.children, node.empty?.children ?? []];
+  }
+
+  if (node instanceof TmplAstDeferredBlock) {
+    return [
+      node.children,
+      ...[node.placeholder, node.loading, node.error].map(
+        (sub) => sub?.children ?? []
+      )
+    ];
+  }
+
+  if ('children' in node && Array.isArray(node.children)) {
+    return [node.children as TmplAstNode[]];
+  }
+
+  return [];
+}
+
+// Label elements among the children, looking through blocks but not into
+// other elements
+function childLabels(children: TmplAstNode[]): string[] {
+  return children.flatMap((child) => {
+    if (child instanceof TmplAstElement) {
+      return LABELS.has(child.name) ? [child.sourceSpan.toString()] : [];
+    }
+
+    if (child instanceof TmplAstTemplate) {
+      return [];
+    }
+
+    return blockChildren(child).flatMap(childLabels);
+  });
+}
+
 function resolveTemplate(
   template: string,
   file: string,
@@ -227,56 +280,68 @@ function resolveTemplate(
       callsMethod(output.handler, name)
     );
 
-  const visit = (nodes: TmplAstNode[], around: string[]) => {
+  const visit = (nodes: TmplAstNode[], around: string[], labels: string[]) => {
     for (const node of nodes) {
       if (node instanceof TmplAstElement || node instanceof TmplAstTemplate) {
         if (isMatch(node)) {
-          matches.push([node.sourceSpan.toString(), ...around]);
+          matches.push([node.sourceSpan.toString(), ...labels, ...around]);
         }
 
-        visit(node.children, [node.startSourceSpan.toString(), ...around]);
+        const own = childLabels(node.children);
+        const fieldLabels =
+          own.length === 0 ? labels : own.length === 1 ? own : [];
+        const self =
+          node instanceof TmplAstElement && LABELS.has(node.name)
+            ? node.sourceSpan
+            : node.startSourceSpan;
+
+        visit(node.children, [self.toString(), ...around], fieldLabels);
       } else if (node instanceof TmplAstIfBlock) {
         // An @else only makes sense with the conditions before it
         const headers: string[] = [];
 
         for (const branch of node.branches) {
           headers.unshift(branch.startSourceSpan.toString());
-          visit(branch.children, [...headers, ...around]);
+          visit(branch.children, [...headers, ...around], labels);
         }
       } else if (node instanceof TmplAstSwitchBlock) {
         const header = node.startSourceSpan.toString();
 
         for (const group of node.groups) {
-          visit(group.children, [
-            ...group.cases.map((item) => item.startSourceSpan.toString()),
-            header,
-            ...around
-          ]);
+          visit(
+            group.children,
+            [
+              ...group.cases.map((item) => item.startSourceSpan.toString()),
+              header,
+              ...around
+            ],
+            labels
+          );
         }
       } else if (node instanceof TmplAstForLoopBlock) {
         const header = node.startSourceSpan.toString();
 
-        visit(node.children, [header, ...around]);
+        visit(node.children, [header, ...around], labels);
 
         if (node.empty) {
-          visit(node.empty.children, [
-            node.empty.startSourceSpan.toString(),
-            header,
-            ...around
-          ]);
+          visit(
+            node.empty.children,
+            [node.empty.startSourceSpan.toString(), header, ...around],
+            labels
+          );
         }
       } else if (node instanceof TmplAstDeferredBlock) {
         const header = node.startSourceSpan.toString();
 
-        visit(node.children, [header, ...around]);
+        visit(node.children, [header, ...around], labels);
 
         for (const sub of [node.placeholder, node.loading, node.error]) {
           if (sub) {
-            visit(sub.children, [
-              sub.startSourceSpan.toString(),
-              header,
-              ...around
-            ]);
+            visit(
+              sub.children,
+              [sub.startSourceSpan.toString(), header, ...around],
+              labels
+            );
           }
         }
       } else if ('children' in node && Array.isArray(node.children)) {
@@ -284,12 +349,16 @@ function resolveTemplate(
         const span = (node as { startSourceSpan?: { toString(): string } })
           .startSourceSpan;
 
-        visit(node.children, span ? [span.toString(), ...around] : around);
+        visit(
+          node.children,
+          span ? [span.toString(), ...around] : around,
+          labels
+        );
       }
     }
   };
 
-  visit(nodes, []);
+  visit(nodes, [], []);
 
   if (matches.length === 0) {
     throw new Error(

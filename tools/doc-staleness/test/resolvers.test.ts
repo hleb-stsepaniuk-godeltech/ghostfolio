@@ -135,6 +135,85 @@ describe('template resolver', () => {
     assert.equal(spans(DIALOG_HTML, 'go', changes).length, 2);
   });
 
+  test('includes the label of the field around an element', () => {
+    const label = `<mat-label>
+      @switch (type) {
+        @case ('DIVIDEND') { Dividend }
+        @default { Unit Price }
+      }
+    </mat-label>`;
+    const changes = {
+      [DIALOG_HTML]: `<mat-form-field>
+    ${label}
+    <input formControlName="unitPrice" />
+    <div matTextSuffix><select formControlName="currency"></select></div>
+  </mat-form-field>
+  <mat-form-field>
+    <mat-label>Fee</mat-label>
+    <input formControlName="fee" />
+  </mat-form-field>
+  <label>Note <input formControlName="comment" /></label>
+`
+    };
+
+    assert.ok(spans(DIALOG_HTML, 'unitPrice', changes)[0].includes(label));
+    assert.ok(spans(DIALOG_HTML, 'currency', changes)[0].includes(label));
+    assert.ok(
+      !spans(DIALOG_HTML, 'fee', changes)[0].includes(label),
+      "another field's label is not part of the span"
+    );
+    assert.ok(
+      spans(DIALOG_HTML, 'comment', changes)[0].some((piece) =>
+        piece.startsWith('<label>Note')
+      )
+    );
+  });
+
+  test('leaves out labels when the container holds several', () => {
+    const changes = {
+      [DIALOG_HTML]: `<div>
+  <label>Fee</label><input formControlName="fee" />
+  <label>Comment</label><input formControlName="comment" />
+</div>`
+    };
+    const pieces = spans(DIALOG_HTML, 'fee', changes)[0];
+
+    assert.ok(!pieces.some((piece) => piece.includes('Comment')));
+  });
+
+  test('finds a label inside a control-flow block of the field', () => {
+    const changes = {
+      [DIALOG_HTML]: `<mat-form-field>
+  @if (x) {
+    <mat-label>Alt</mat-label>
+  }
+  <input formControlName="price" />
+</mat-form-field>`
+    };
+
+    assert.ok(
+      spans(DIALOG_HTML, 'price', changes)[0].includes(
+        '<mat-label>Alt</mat-label>'
+      )
+    );
+  });
+
+  test('takes the label of the nearest field only', () => {
+    const changes = {
+      [DIALOG_HTML]: `<section>
+  <mat-label>Section</mat-label>
+  <mat-form-field>
+    <mat-label>Price</mat-label>
+    <input formControlName="price" />
+  </mat-form-field>
+</section>`
+    };
+    const pieces = spans(DIALOG_HTML, 'price', changes)[0];
+
+    assert.ok(pieces.includes('<mat-label>Price</mat-label>'));
+    assert.ok(!pieces.includes('<mat-label>Section</mat-label>'));
+  });
+
   test('reports template parse errors', () => {
     assert.throws(
       () => spans(DIALOG_HTML, 'x', { [DIALOG_HTML]: '@if (a) {' }),
