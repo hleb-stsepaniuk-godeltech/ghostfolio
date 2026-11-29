@@ -60,7 +60,22 @@ export class GfDialogComponent {
   }
 }
 `,
-  'app/feature/dialog/dialog.html': '<form>{{ mode }}</form>\n',
+  'app/feature/dialog/dialog.html': `<form [formGroup]="form" (ngSubmit)="submit(form.value, mode)">
+  @if (mode === 'create') {
+    <div class="mb-3" [class.d-none]="type === 'VALUABLE'">
+      <input formControlName="quantity" type="number" />
+    </div>
+  } @else {
+    <input formControlName="comment" />
+  }
+  @switch (type) {
+    @case ('FEE') {
+      <input formControlName="fee" />
+    }
+  }
+  <button type="button" (click)="cancel()">Cancel</button>
+</form>
+`,
   'app/feature/dialog/dialog.scss': '.form { color: red; }\n',
   'app/feature/dialog/types.ts': `export type Mode = 'create' | 'update';\n`,
   'app/feature/routes.ts': `
@@ -119,6 +134,21 @@ import { Component } from '@angular/core';
 
 @Component({ selector: 'gf-button', template: '' })
 export class GfButtonComponent {}
+`,
+  'docs/feature/analyst.md': `# Feature
+
+## Rules
+
+| ID | Rule | Source |
+| --- | --- | --- |
+| ACT-01 | Quantity is hidden for valuables. | \`app/feature/dialog/dialog.html quantity "[class.d-none]="type === 'VALUABLE'""\` |
+| ACT-02 | Retired: merged into ACT-01. | |
+`,
+  'docs/feature/developer.md': `# Feature
+
+## Gotchas
+
+- DEV-01. Submit returns the buy type. \`app/feature/dialog/dialog.component.ts GfDialogComponent.submit "Type.BUY"\`
 `,
   'ui/i18n.ts': `export function translate(key: string) {\n  return key;\n}\n`,
   'prisma/schema.prisma': `

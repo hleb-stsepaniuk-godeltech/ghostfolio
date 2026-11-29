@@ -1,0 +1,179 @@
+import type { Problem } from './check.ts';
+import { containsFragment, parseCitation, type Citation } from './citation.ts';
+import type { DocOwner } from './manifest.ts';
+import {
+  findCodeSpans,
+  lineAt,
+  parseMarkdown,
+  scanCodeSpans,
+  type TableRow,
+  type TextUnit
+} from './markdown.ts';
+import type { Repo } from './repo.ts';
+import type { CitationResolver } from './resolvers.ts';
+
+export const MAX_SENTENCE_WORDS = 20;
+
+const ID = String.raw`(?:[A-Z]+-\d+|\d+[a-z]?)`;
+const ROW_REFERENCE = new RegExp(
+  String.raw`\[\s*${ID}(?:\s*,\s*${ID})*\s*\]`,
+  'g'
+);
+const LINK = /\[([^\]]*)\]\([^)]*\)/g;
+const SENTENCE_END = /[.!?]+(?=\s|$)/g;
+const WORD = /[\p{L}\p{N}]/u;
+
+export function checkDoc(
+  repo: Repo,
+  resolver: CitationResolver,
+  doc: { owner: DocOwner; path: string }
+): Problem[] {
+  const markdown = repo.readFile(doc.path);
+
+  if (markdown === undefined) {
+    return [{ doc: doc.path, kind: 'error', message: 'doc not found' }];
+  }
+
+  const problems: Problem[] = [];
+  const report = (kind: Problem['kind'], line: number, message: string) =>
+    problems.push({ doc: doc.path, kind, line, message });
+  const { rows, unclosedFence, units } = parseMarkdown(markdown);
+
+  if (unclosedFence !== undefined) {
+    report('format', unclosedFence, 'code fence is never closed');
+  }
+  const citedRows = new Set<TableRow>();
+  const unclosedRows = new Set<TableRow>();
+
+  for (const unit of units) {
+    const inSource = unit.row !== undefined && unit.column === 'source';
+
+    const { spans, unclosed } = scanCodeSpans(unit);
+
+    // GFM splits cells on every unescaped pipe, code spans included
+    if (unit.row && unclosed.length > 0 && !unclosedRows.has(unit.row)) {
+      unclosedRows.add(unit.row);
+      report(
+        'format',
+        unit.line,
+        'unclosed code span in a table cell, escape | as \\|'
+      );
+    }
+
+    for (const span of spans) {
+      if (doc.owner === 'analyst' && !inSource) {
+        report(
+          'format',
+          span.line,
+          `code span \`${span.content}\` outside the Source column`
+        );
+      }
+
+      // Retired rows have an empty source cell and are never checked
+      if (unit.row?.retired) {
+        continue;
+      }
+
+      const parsed = parseCitation(span.content);
+
+      if (parsed.kind === 'malformed') {
+        report('citation', span.line, parsed.reason);
+      } else if (parsed.kind === 'citation') {
+        const reason = verifyCitation(resolver, parsed.citation);
+
+        if (reason) {
+          report('citation', span.line, reason);
+        }
+
+        // A broken citation is still a citation, reported on its own
+        if (inSource && unit.row) {
+          citedRows.add(unit.row);
+        }
+      }
+    }
+
+    for (const sentence of longSentences(unit)) {
+      report('sentence', sentence.line, sentence.message);
+    }
+  }
+
+  for (const row of rows) {
+    if (row.sourceColumn !== -1 && !row.retired && !citedRows.has(row)) {
+      report('format', row.line, 'row has no citation in the Source column');
+    }
+  }
+
+  return problems.sort((a, b) => a.line! - b.line!);
+}
+
+// Returns why the citation is broken, or undefined when the fragment is
+// inside the resolved span. Whether it supports the claim is the reviewer's
+// call, not this script's.
+function verifyCitation(resolver: CitationResolver, citation: Citation) {
+  let spans: string[][];
+
+  try {
+    spans = resolver.resolve(citation.file, citation.locator);
+  } catch (error) {
+    return (error as Error).message;
+  }
+
+  const found = spans.some((pieces) =>
+    pieces.some((piece) => containsFragment(piece, citation.fragment))
+  );
+
+  return found
+    ? undefined
+    : `fragment "${citation.fragment}" not found in ${citation.locator} (${citation.file})`;
+}
+
+// Citations and bracketed row references don't count, any other code span is
+// one word. Newlines are kept so each sentence reports its own line.
+function longSentences(unit: TextUnit) {
+  let text = unit.text;
+
+  for (const span of findCodeSpans(unit).reverse()) {
+    const newlines = '\n'.repeat(
+      (text.slice(span.start, span.end).match(/\n/g) ?? []).length
+    );
+    const replacement =
+      parseCitation(span.content).kind === 'none' ? ' code ' : ' ';
+
+    text =
+      text.slice(0, span.start) + replacement + newlines + text.slice(span.end);
+  }
+
+  text = text
+    .replace(LINK, '$1')
+    .replace(ROW_REFERENCE, ' ')
+    .replace(/\*/g, '');
+
+  const long: { line: number; message: string }[] = [];
+  const ends = [...text.matchAll(SENTENCE_END)].map((match) => ({
+    end: match.index,
+    next: match.index + match[0].length
+  }));
+  let start = 0;
+
+  for (const { end, next } of [
+    ...ends,
+    { end: text.length, next: text.length }
+  ]) {
+    const sentence = text.slice(start, end);
+    const words = sentence.split(/\s+/).filter((token) => WORD.test(token));
+    const leading = sentence.length - sentence.trimStart().length;
+
+    if (words.length > MAX_SENTENCE_WORDS) {
+      long.push({
+        line: lineAt({ ...unit, text }, start + leading),
+        message: `${words.length} words, at most ${MAX_SENTENCE_WORDS}: "${words
+          .slice(0, 8)
+          .join(' ')} …"`
+      });
+    }
+
+    start = next;
+  }
+
+  return long;
+}
