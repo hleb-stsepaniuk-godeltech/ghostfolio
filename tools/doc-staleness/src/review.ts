@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 
-import { parseCitation, type Citation } from './citation.ts';
+import { findCitations, type Citation } from './citation.ts';
 import type { FileChange } from './git.ts';
 import type { Manifest } from './manifest.ts';
-import { findCodeSpans, parseMarkdown, type TableRow } from './markdown.ts';
+import { parseMarkdown, type TableRow } from './markdown.ts';
 import type { RegenConfig } from './regen.ts';
 import type { Repo } from './repo.ts';
 import { CitationResolver } from './resolvers.ts';
@@ -50,7 +50,9 @@ export function docItems(doc: string, markdown: string): DocItem[] {
   const seenRows = new Set<TableRow>();
   let headerLine = 0;
 
-  for (const unit of parseMarkdown(markdown).units) {
+  const { definitions, units: allUnits } = parseMarkdown(markdown);
+
+  for (const unit of allUnits) {
     const { row } = unit;
 
     // Table headers and headings claim nothing on their own
@@ -90,11 +92,9 @@ export function docItems(doc: string, markdown: string): DocItem[] {
       // A row means what its header says, so a header edit changes it
       ...(row ? { headerLines: [headerLine, headerLine + 1] } : {}),
       citations: units.flatMap((part) =>
-        findCodeSpans(part).flatMap((span) => {
-          const parsed = parseCitation(span.content);
-
-          return parsed.kind === 'citation' ? [parsed.citation] : [];
-        })
+        findCitations(part, doc, definitions).flatMap((found) =>
+          found.kind === 'citation' ? [found.citation] : []
+        )
       ),
       doc,
       endLine: unit.line + (row ? 0 : (unit.text.match(/\n/g)?.length ?? 0)),
@@ -351,7 +351,7 @@ export const UNSUPPORTED_KINDS = [
 
 export interface UnsupportedClaim {
   claim: string;
-  // A citation-style reference to the code that decides it
+  // The file and symbol that decide it, as <file> <symbol>
   code: string;
   item: string;
   kind?: (typeof UNSUPPORTED_KINDS)[number];

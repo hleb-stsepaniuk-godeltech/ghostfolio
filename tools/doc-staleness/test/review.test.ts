@@ -31,9 +31,12 @@ two lines.
 
 | ID | Rule | Source |
 | --- | --- | --- |
-| ACT-01 | Quantity is hidden for valuables. | \`app/feature/dialog/dialog.html quantity "[class.d-none]="type === 'VALUABLE'""\` |
+| ACT-01 | Quantity is hidden for valuables. | [quantity][dialog-html] |
 | ACT-02 | Retired: merged into ACT-01. | |
-| ACT-03 | Submit sends the buy type. | \`app/feature/dialog/dialog.component.ts GfDialogComponent.submit "Type.BUY"\` |
+| ACT-03 | Submit sends the buy type. | [GfDialogComponent.submit][dialog] |
+
+[dialog-html]: ../../app/feature/dialog/dialog.html
+[dialog]: ../../app/feature/dialog/dialog.component.ts
 `;
 
 const items = docItems(DOC, MARKDOWN);
@@ -65,7 +68,6 @@ describe('docItems', () => {
     assert.deepEqual(row.citations, [
       {
         file: 'app/feature/dialog/dialog.component.ts',
-        fragment: 'Type.BUY',
         locator: 'GfDialogComponent.submit'
       }
     ]);
@@ -181,12 +183,10 @@ describe('selectItems', () => {
 describe('citationTouched', () => {
   const submit = {
     file: 'app/feature/dialog/dialog.component.ts',
-    fragment: 'Type.BUY',
     locator: 'GfDialogComponent.submit'
   };
   const constructorCitation = {
     ...submit,
-    fragment: 'userService',
     locator: 'GfDialogComponent.constructor'
   };
   const touched = (

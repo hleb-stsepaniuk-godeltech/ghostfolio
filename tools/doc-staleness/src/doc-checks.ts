@@ -1,5 +1,11 @@
 import type { Problem } from './check.ts';
-import { countFragment, parseCitation, type Citation } from './citation.ts';
+import {
+  findCitations,
+  isCitedFile,
+  linkTargetFile,
+  referenceLinks,
+  type Citation
+} from './citation.ts';
 import type { DocOwner } from './manifest.ts';
 import {
   findCodeSpans,
@@ -37,7 +43,14 @@ export function checkDoc(
   const problems: Problem[] = [];
   const report = (kind: Problem['kind'], line: number, message: string) =>
     problems.push({ doc: doc.path, kind, line, message });
-  const { rows, unclosedFence, units } = parseMarkdown(markdown);
+  const { definitions, rows, unclosedFence, units } = parseMarkdown(markdown);
+  const usedLabels = new Set<string>();
+  const citesCode = (label: string) =>
+    definitions.some(
+      (definition) =>
+        definition.label === label &&
+        isCitedFile(linkTargetFile(doc.path, definition.target))
+    );
 
   if (unclosedFence !== undefined) {
     report('format', unclosedFence, 'code fence is never closed');
@@ -68,31 +81,45 @@ export function checkDoc(
           `code span \`${span.content}\` outside the Source column`
         );
       }
+    }
 
-      // Retired rows have an empty source cell and are never checked
-      if (unit.row?.retired) {
+    for (const link of referenceLinks(unit)) {
+      usedLabels.add(link.label);
+    }
+
+    // Retired rows have an empty source cell and are never checked
+    const found = unit.row?.retired
+      ? []
+      : findCitations(unit, doc.path, definitions);
+
+    for (const result of found) {
+      if (result.kind === 'malformed') {
+        report('citation', result.line, result.reason);
+
         continue;
       }
 
-      const parsed = parseCitation(span.content);
+      if (doc.owner === 'analyst' && !inSource) {
+        report(
+          'format',
+          result.line,
+          `citation [${result.citation.locator}] outside the Source column`
+        );
+      }
 
-      if (parsed.kind === 'malformed') {
-        report('citation', span.line, parsed.reason);
-      } else if (parsed.kind === 'citation') {
-        const reason = verifyCitation(resolver, parsed.citation);
+      const reason = verifyCitation(resolver, result.citation);
 
-        if (reason) {
-          report('citation', span.line, reason);
-        }
+      if (reason) {
+        report('citation', result.line, reason);
+      }
 
-        // A broken citation is still a citation, reported on its own
-        if (inSource && unit.row) {
-          citedRows.add(unit.row);
-        }
+      // A broken citation is still a citation, reported on its own
+      if (inSource && unit.row) {
+        citedRows.add(unit.row);
       }
     }
 
-    for (const sentence of longSentences(unit)) {
+    for (const sentence of longSentences(unit, citesCode)) {
       report('sentence', sentence.line, sentence.message);
     }
   }
@@ -101,6 +128,21 @@ export function checkDoc(
     if (row.sourceColumn !== -1 && !row.retired && !citedRows.has(row)) {
       report('format', row.line, 'row has no citation in the Source column');
     }
+  }
+
+  const defined = new Set<string>();
+
+  for (const { label, line, target } of definitions) {
+    if (defined.has(label)) {
+      report('format', line, `link label [${label}] is defined twice`);
+    } else if (
+      !usedLabels.has(label) &&
+      isCitedFile(linkTargetFile(doc.path, target))
+    ) {
+      report('format', line, `link label [${label}] is never used`);
+    }
+
+    defined.add(label);
   }
 
   if (doc.owner === 'analyst') {
@@ -151,75 +193,37 @@ function unbackedFlowBlocks(markdown: string) {
   return blocks.filter(({ text }) => !ROW_ID_REFERENCE.test(text));
 }
 
-// A template element inside its label is also in the label's piece, so a
-// piece contained in another one of the same span is not counted again
-function distinctPieces(pieces: string[]) {
-  return pieces.filter(
-    (piece, i) =>
-      !pieces.some(
-        (other, j) =>
-          j !== i && other.includes(piece) && (other !== piece || j < i)
-      )
-  );
-}
-
-// Returns why the citation is broken, or undefined when the fragment is
-// inside the resolved span exactly once. A fragment that matches twice
-// leaves open which line the claim rests on, and the fix is a longer
-// fragment. Whether it supports the claim is the reviewer's call, not this
-// script's.
+// Returns why the citation is broken, or undefined when its symbol
+// resolves. Whether the symbol decides the claim is the reviewer's call.
 function verifyCitation(resolver: CitationResolver, citation: Citation) {
-  let spans: string[][];
-
   try {
-    spans = resolver.resolve(citation.file, citation.locator);
+    resolver.resolve(citation.file, citation.locator);
   } catch (error) {
     return (error as Error).message;
   }
 
-  // Elements that share an ancestor each carry its start tag, which is one
-  // place in the source. The first piece of a span is the element itself.
-  const counted = new Set<string>();
-  let matches = 0;
-
-  for (const pieces of spans) {
-    for (const piece of distinctPieces(pieces)) {
-      if (piece !== pieces[0]) {
-        if (counted.has(piece)) {
-          continue;
-        }
-
-        counted.add(piece);
-      }
-
-      matches += countFragment(piece, citation.fragment);
-    }
-  }
-  const where = `${citation.locator} (${citation.file})`;
-
-  if (matches === 0) {
-    return `fragment "${citation.fragment}" not found in ${where}`;
-  }
-
-  return matches > 1
-    ? `fragment "${citation.fragment}" matches ${matches} times in ${where}, quote a longer fragment`
-    : undefined;
+  return undefined;
 }
 
-// Citations and bracketed row references don't count, any other code span is
-// one word. Newlines are kept so each sentence reports its own line.
-function longSentences(unit: TextUnit) {
+// Citations and bracketed row references don't count, any code span is one
+// word. Newlines are kept so each sentence reports its own line.
+function longSentences(unit: TextUnit, citesCode: (label: string) => boolean) {
   let text = unit.text;
+  const pieces = [
+    ...findCodeSpans(unit).map((span) => ({ ...span, replacement: ' code ' })),
+    // A reference link reads as its text, a citation as nothing
+    ...referenceLinks(unit).map((link) => ({
+      ...link,
+      replacement: ` ${citesCode(link.label) ? '' : link.text} `
+    }))
+  ].sort((a, b) => b.start - a.start);
 
-  for (const span of findCodeSpans(unit).reverse()) {
+  for (const { end, replacement, start } of pieces) {
     const newlines = '\n'.repeat(
-      (text.slice(span.start, span.end).match(/\n/g) ?? []).length
+      (text.slice(start, end).match(/\n/g) ?? []).length
     );
-    const replacement =
-      parseCitation(span.content).kind === 'none' ? ' code ' : ' ';
 
-    text =
-      text.slice(0, span.start) + replacement + newlines + text.slice(span.end);
+    text = text.slice(0, start) + replacement + newlines + text.slice(end);
   }
 
   text = text

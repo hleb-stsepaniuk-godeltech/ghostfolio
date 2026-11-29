@@ -22,9 +22,9 @@ import { parsePrismaBlocks } from './prisma.ts';
 import type { Repo } from './repo.ts';
 import { declaresName, findClassMembers, TsResolver } from './ts-resolver.ts';
 
-// The code a citation may quote. One entry per match of the locator, each a
-// list of pieces the fragment is searched in one by one, so a fragment never
-// matches across two pieces.
+// The code a citation points at. One entry per match of the locator, each a
+// list of pieces: a template element, then its ancestors and its label.
+// Review compares them across commits to tell whether a citation changed.
 export type SymbolSpans = string[][];
 
 // One resolver per file type, on the same parsers the hasher uses

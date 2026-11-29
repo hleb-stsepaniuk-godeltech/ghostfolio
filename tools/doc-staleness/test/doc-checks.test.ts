@@ -7,7 +7,12 @@ import { edit, makeRepo } from './fixture.ts';
 
 const ANALYST = 'docs/feature/analyst.md';
 const DEVELOPER = 'docs/feature/developer.md';
-const CITE = '`lib/permissions.ts hasPermission "return true;"`';
+const PERM = '[perm]: ../../lib/permissions.ts';
+const CITE = '[hasPermission][perm]';
+
+// A doc body with the definitions it cites at the end
+const withDefs = (body: string, ...definitions: string[]) =>
+  `${body}\n\n${(definitions.length > 0 ? definitions : [PERM]).join('\n')}\n`;
 
 function check(
   owner: 'analyst' | 'developer',
@@ -52,182 +57,83 @@ describe('citations', () => {
     ]);
   });
 
-  test('a fragment missing from the span fails', () => {
+  test('a label whose file is gone fails', () => {
     const [problem] = check(
       'developer',
-      'Text.\n\nSee `lib/permissions.ts hasPermission "return false;"`.\n'
-    );
-
-    assert.deepEqual(problem, {
-      doc: DEVELOPER,
-      kind: 'citation',
-      line: 3,
-      message:
-        'fragment "return false;" not found in hasPermission (lib/permissions.ts)'
-    });
-  });
-
-  describe('a fragment that matches more than once', () => {
-    const twice = edit(
-      'lib/permissions.ts',
-      '  return true;',
-      '  if (isAdmin()) {\n    return true;\n  }\n\n  return true;'
-    );
-
-    test('fails and asks for a longer fragment', () => {
-      assert.deepEqual(
-        check(
-          'developer',
-          'Text.\n\nSee `lib/permissions.ts hasPermission "return true;"`.\n',
-          twice
-        ),
-        [
-          {
-            doc: DEVELOPER,
-            kind: 'citation',
-            line: 3,
-            message:
-              'fragment "return true;" matches 2 times in hasPermission (lib/permissions.ts), quote a longer fragment'
-          }
-        ]
-      );
-    });
-
-    test('passes once it is long enough to match once', () => {
-      assert.deepEqual(
-        check(
-          'developer',
-          'See `lib/permissions.ts hasPermission "}  return true;"`.\n',
-          twice
-        ),
-        []
-      );
-    });
-
-    test('an element inside its label counts once', () => {
-      const labelled = edit(
-        'app/feature/dialog/dialog.html',
-        '<input formControlName="comment" />',
-        '<label>Note <input formControlName="comment" /></label>'
-      );
-
-      assert.deepEqual(
-        check(
-          'developer',
-          'See `app/feature/dialog/dialog.html comment "formControlName="comment""`.\n',
-          labelled
-        ),
-        []
-      );
-    });
-
-    describe('a locator with several elements', () => {
-      const twoCancels = edit(
-        'app/feature/dialog/dialog.html',
-        '<button type="button" (click)="cancel()">Cancel</button>',
-        '<button type="button" (click)="cancel()">Cancel</button>\n  <a (click)="cancel()">Back</a>'
-      );
-
-      test('counts an ancestor they share once', () => {
-        assert.deepEqual(
-          check(
-            'developer',
-            'See `app/feature/dialog/dialog.html cancel "<form [formGroup]="form""`.\n',
-            twoCancels
-          ),
-          []
-        );
-      });
-
-      test('counts a fragment in each element', () => {
-        assert.match(
-          check(
-            'developer',
-            'See `app/feature/dialog/dialog.html cancel "(click)="cancel()""`.\n',
-            twoCancels
-          )[0].message,
-          /matches 2 times/
-        );
-      });
-    });
-
-    test('counts matches that overlap', () => {
-      const repeated = edit(
-        'lib/permissions.ts',
-        'return true;',
-        'return "aaa";'
-      );
-
-      assert.match(
-        check(
-          'developer',
-          'See `lib/permissions.ts hasPermission "aa"`.\n',
-          repeated
-        )[0].message,
-        /matches 2 times/
-      );
-    });
-  });
-
-  test('a fragment elsewhere in the file but outside the symbol fails', () => {
-    const [problem] = check(
-      'developer',
-      '`lib/permissions.ts hasPermission "create: \'create\'"`\n'
+      withDefs(`See ${CITE}.`, '[perm]: ../../lib/gone.ts')
     );
 
     assert.equal(problem.kind, 'citation');
-    assert.match(problem.message, /not found in hasPermission/);
+    assert.match(problem.message, /lib\/gone\.ts not found/);
   });
 
-  test('a fragment only in an ancestor wrapper passes for a template element', () => {
+  test('an undefined label fails', () => {
+    assert.deepEqual(
+      check('developer', 'Text.\n\nSee [hasPermission][nope].\n'),
+      [
+        {
+          doc: DEVELOPER,
+          kind: 'citation',
+          line: 3,
+          message: 'link label [nope] is not defined'
+        }
+      ]
+    );
+  });
+
+  test('the old code span format fails', () => {
+    const [problem] = check(
+      'developer',
+      'See `lib/permissions.ts hasPermission "return true;"`.\n'
+    );
+
+    assert.equal(problem.kind, 'citation');
+    assert.match(problem.message, /cite as \[symbol\]\[label\]/);
+  });
+
+  test('a definition no citation uses fails', () => {
     assert.deepEqual(
       check(
         'developer',
-        '`app/feature/dialog/dialog.html quantity "@if (mode === \'create\')"`\n'
+        withDefs(
+          `See ${CITE}.`,
+          PERM,
+          '[host]: ../../app/feature/host.component.ts'
+        )
       ),
-      []
+      [
+        {
+          doc: DEVELOPER,
+          kind: 'format',
+          line: 4,
+          message: 'link label [host] is never used'
+        }
+      ]
     );
   });
 
-  test('a malformed citation fails', () => {
-    const [problem] = check('developer', 'See `lib/permissions.ts:3`.\n');
-
-    assert.equal(problem.kind, 'citation');
-    assert.match(problem.message, /never line numbers/);
+  test('a label defined twice fails', () => {
+    assert.deepEqual(check('developer', withDefs(`See ${CITE}.`, PERM, PERM)), [
+      {
+        doc: DEVELOPER,
+        kind: 'format',
+        line: 4,
+        message: 'link label [perm] is defined twice'
+      }
+    ]);
   });
 
   test('citations in fenced code blocks are not checked', () => {
-    assert.deepEqual(
-      check('developer', '```\n`lib/permissions.ts nope "x"`\n```\n'),
-      []
-    );
+    assert.deepEqual(check('developer', '```\n[nope][perm]\n```\n'), []);
   });
 
-  test('a citation wrapped across lines of a paragraph reports its first line', () => {
+  test('a citation on the second line of a paragraph reports that line', () => {
     const [problem] = check(
       'developer',
-      'Intro.\n\nSee `lib/permissions.ts\nhasPermission "nope"`.\n'
+      withDefs('Intro.\n\nSee it\nhere [nope][perm].')
     );
 
-    assert.equal(problem.line, 3);
-  });
-
-  test('a pipe escaped inside a table cell belongs to the fragment', () => {
-    const repo = {
-      'lib/permissions.ts':
-        'export function hasPermission() {\n  return a || b;\n}\n'
-    };
-
-    assert.deepEqual(
-      check(
-        'analyst',
-        table(
-          '| ACT-01 | Rule. | `lib/permissions.ts hasPermission "a \\|\\| b"` |'
-        ),
-        repo
-      ),
-      []
-    );
+    assert.equal(problem.line, 4);
   });
 });
 
@@ -255,7 +161,7 @@ describe('sentence length', () => {
     assert.deepEqual(
       check(
         'developer',
-        `${words(20)} ${CITE} [ACT-01] [ACT-02, Q-03] [9a].\n`
+        withDefs(`${words(20)} ${CITE} [ACT-01] [ACT-02, Q-03] [9a].`)
       ),
       []
     );
@@ -286,7 +192,7 @@ describe('sentence length', () => {
   test('checks table cells one by one', () => {
     const [problem] = check(
       'analyst',
-      table(`| ACT-01 | ${words(21)}. | ${CITE} |`)
+      withDefs(table(`| ACT-01 | ${words(21)}. | ${CITE} |`))
     );
 
     assert.equal(problem.kind, 'sentence');
@@ -303,10 +209,12 @@ describe('Source column', () => {
     assert.deepEqual(
       check(
         'analyst',
-        table(
-          `| ACT-01 | Rule one. | ${CITE} |`,
-          '| ACT-02 | Rule two. | |',
-          '| ACT-03 | Retired: merged into ACT-01. | |'
+        withDefs(
+          table(
+            `| ACT-01 | Rule one. | ${CITE} |`,
+            '| ACT-02 | Rule two. | |',
+            '| ACT-03 | Retired: merged into ACT-01. | |'
+          )
         )
       ),
       [
@@ -348,7 +256,9 @@ describe('analyst doc', () => {
     assert.deepEqual(
       check(
         'analyst',
-        `Uses \`onSubmit\`.\n\n${table(`| ACT-01 | Sets \`fee\`. | ${CITE} |`)}`
+        withDefs(
+          `Uses \`onSubmit\`.\n\n${table(`| ACT-01 | Sets \`fee\`. | ${CITE} |`)}`
+        )
       ),
       [
         {
@@ -362,6 +272,25 @@ describe('analyst doc', () => {
           kind: 'format',
           line: 5,
           message: 'code span `fee` outside the Source column'
+        }
+      ]
+    );
+  });
+
+  test('has no citations outside the Source column', () => {
+    assert.deepEqual(
+      check(
+        'analyst',
+        withDefs(
+          `Checked by ${CITE}.\n\n${table(`| ACT-01 | Rule. | ${CITE} |`)}`
+        )
+      ),
+      [
+        {
+          doc: ANALYST,
+          kind: 'format',
+          line: 1,
+          message: 'citation [hasPermission] outside the Source column'
         }
       ]
     );
@@ -433,12 +362,12 @@ describe('Flow section', () => {
 });
 
 describe('markdown edge cases', () => {
-  const BROKEN = '`lib/permissions.ts nope "x"`';
+  const BROKEN = '[nope][perm]';
 
   test('an inline triple-backtick span does not open a fence', () => {
     const problems = check(
       'developer',
-      `\`\`\`js\`\`\` is how.\n\nLater ${BROKEN} here.\n`
+      withDefs(`\`\`\`js\`\`\` is how.\n\nLater ${BROKEN} here.`)
     );
 
     assert.deepEqual(
@@ -476,16 +405,16 @@ describe('markdown edge cases', () => {
   });
 
   test('an escaped backslash does not hide the code span after it', () => {
-    const problems = check('developer', `a \\\\${BROKEN} b\n`);
+    const problems = check('developer', withDefs(`a \\\\${BROKEN} b`));
 
     assert.equal(problems.length, 1);
     assert.equal(problems[0].kind, 'citation');
   });
 
-  test('an unescaped pipe in a cited fragment names the escape', () => {
+  test('an unescaped pipe in a code span in a table names the escape', () => {
     const problems = check(
       'developer',
-      'Text.\n\n| A | B |\n| --- | --- |\n| x | `lib/permissions.ts hasPermission "a || b"` |\n'
+      'Text.\n\n| A | B |\n| --- | --- |\n| x | `a || b` |\n'
     );
 
     assert.deepEqual(problems, [

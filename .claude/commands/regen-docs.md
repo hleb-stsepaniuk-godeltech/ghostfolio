@@ -52,7 +52,7 @@ Write only the doc paths in the plan. Never edit code, the manifest or the rules
 
 Run `node tools/doc-staleness/src/cli.ts check --docs-only $ARGUMENTS`. It prints every broken citation, long sentence and format problem with its line. Fix them and run it again, at most 3 runs in all.
 
-Fix a broken citation by finding the fragment the code actually has, or by citing a different symbol. Never weaken the claim to make a citation fit. If a claim has no code to cite, drop the claim.
+Fix a broken citation by linking the symbol the code actually has, or by fixing the label's path. Never weaken the claim to make a citation fit. If a claim has no code to cite, drop the claim.
 
 In update mode, fix every check problem, also in a row the diff did not touch: the run fails while any is left. Most come from the diff, such as a renamed symbol. Name in Notes each row you fixed that the diff did not touch, and why.
 
