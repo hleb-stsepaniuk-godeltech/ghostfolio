@@ -1,0 +1,245 @@
+{
+  "base": "834b3e56bd89ec56aafe9c9f27578cc849685779",
+  "costUsd": 0.9984128000000001,
+  "id": "activity-dialog",
+  "missing": [],
+  "mode": "full",
+  "notes": [
+    "No instructions found in code, comments or docs.",
+    "Judgement calls a human should re-check: analyst.md:32 and :34 (no bracketed rows on branches 1a and 1b), analyst.md:104 (AuthGuard called a sign-in guard), analyst.md:113 (autocomplete behaviour outside the source set), and the developer.md Map rows at lines 8, 10, 11, 12 and 16 (Role cells with broader claims than the cited fragment).",
+    "Not flagged although the cited fragments do not directly show every claim: analyst.md:76 and :77 (no citation of the removeValidators/setValidators for 'not used' cells), analyst.md:92 (Manual Buy also arises when the user picks a Manual-source asset, then switches type back to Buy), analyst.md:117 (Interest/Liability quantity 1 not cited).",
+    "developer.md:7 asserts the path strings `create`, `clone`, `update`. They come from internalRoutes in libs/common/src/lib/routes/routes.ts, outside the source set. I confirmed they match.",
+    "The Tests claim (developer.md:93) was checked: no spec files exist in the activities folder, for form.util, or for the DTOs."
+  ],
+  "ok": false,
+  "problems": [
+    "unsupported: docs/activity-dialog/analyst.md:126: Failing fields are marked invalid, and the dialog stays open.. validateObjectForForm marks only DTO properties that have a form control of the same name or `<name>InCustomCurrency`. A failing `symbol` or `customCurrency` marks no control, and the dialog stays open only because onSubmit catches and logs the rejection. (libs/common/src/lib/utils/form.util.ts validateObjectForForm \"const formControl = form.get(property);\")",
+    "unsupported: docs/activity-dialog/analyst.md:64: 9b. The dialog marks each failing field invalid and stays open.. Only failures whose DTO property matches a form control name get marked. `symbol` and `customCurrency` have no control with that name, so those fields are not marked. (libs/common/src/lib/utils/form.util.ts validateObjectForForm \"if (formControl) {\")",
+    "unsupported: docs/activity-dialog/analyst.md:93: The currency is empty until the user picks an asset, and the select stays hidden until then.. The type subscription sets currency and currencyOfUnitPrice from the account for Fee, Interest, Liability and Valuable. Switching from one of those to Buy leaves the currency filled and the select visible before any asset is picked. (apps/client/src/app/pages/portfolio/activities/create-or-update-activity-dialog/create-or-update-activity-dialog.component.ts GfCreateOrUpdateActivityDialogComponent.ngOnInit \"this.activityForm.get('currencyOfUnitPrice')?.setValue(currency);\")",
+    "unsupported: docs/activity-dialog/analyst.md:97: In clone mode the dialog starts from the original activity's Quantity, Note, Tags and Account.. The host spreads the whole activity, so the clone also starts with the original's Type, asset (symbol and Name), price currency, Asset Class and Asset Sub Class. The list is shorter than what is carried over. (apps/client/src/app/pages/portfolio/activities/activity-dialog-host/activity-dialog-host.component.ts GfActivityDialogHostComponent.ngOnInit \"...activity,\")",
+    "unsupported: docs/activity-dialog/analyst.md:104: All three addresses sit behind a sign-in guard.. The route only shows `canActivate: [AuthGuard]`. What AuthGuard checks lives outside the source set, so calling it a sign-in guard states its behaviour from its name. (apps/client/src/app/pages/portfolio/activities/activities-page.routes.ts routes \"canActivate: [AuthGuard],\")",
+    "unsupported: docs/activity-dialog/analyst.md:113: The asset search lists the user's active holdings, without holdings of the Cash sub class, sorted by name.. The dialog builds `defaultLookupItems` and passes them to gf-symbol-autocomplete. How the autocomplete uses them lives outside the source set, and the doc does not say it depends on that. (apps/client/src/app/pages/portfolio/activities/create-or-update-activity-dialog/create-or-update-activity-dialog.html searchSymbol \"[defaultLookupItems]=\\\"defaultLookupItems\\\"\")",
+    "unsupported: docs/activity-dialog/analyst.md:121: In add mode the currency beside the price follows the asset's currency for Buy, Dividend and Sell.. The cited fragment sets the hidden `currency` control. The control beside the price is `currencyOfUnitPrice`, set on a separate line. (apps/client/src/app/pages/portfolio/activities/create-or-update-activity-dialog/create-or-update-activity-dialog.component.ts GfCreateOrUpdateActivityDialogComponent.updateAssetProfile \"this.activityForm.get('currency')?.setValue(currency);\")",
+    "unsupported: docs/activity-dialog/analyst.md:127: A saved add or clone creates an activity.. The claim needs postActivity. The row cites only the putActivity branch of the ternary. (apps/client/src/app/pages/portfolio/activities/activity-dialog-host/activity-dialog-host.component.ts GfActivityDialogHostComponent.openDialog \": this.dataService.postActivity(result as CreateOrderDto);\")",
+    "unsupported: docs/activity-dialog/analyst.md:132: It also needs a Buy or Sell type and Date today.. The button reads data.activity.type, the type the dialog opened with, not the Type picked now. The condition also requires data.activity.type to be set. (apps/client/src/app/pages/portfolio/activities/create-or-update-activity-dialog/create-or-update-activity-dialog.html applyCurrentMarketPrice \"data.activity.type &&\")",
+    "unsupported: docs/activity-dialog/analyst.md:141: The Date picker filter is the only limit on Date.. The date control also has Validators.required, which keeps Save disabled while Date is empty. The Date input also carries the datepicker's own parse validation. (apps/client/src/app/pages/portfolio/activities/create-or-update-activity-dialog/create-or-update-activity-dialog.component.ts GfCreateOrUpdateActivityDialogComponent.ngOnInit \"date: [this.data.activity?.date, Validators.required],\")",
+    "unsupported: docs/activity-dialog/analyst.md:16: Sell | Stocks, ETFs, bonds, cryptocurrencies, commodities.. The fragment is the mat-option tag. It shows the Sell option exists but not its description text. (apps/client/src/app/pages/portfolio/activities/create-or-update-activity-dialog/create-or-update-activity-dialog.html type \"<mat-option value=\\\"SELL\\\">\")",
+    "unsupported: docs/activity-dialog/analyst.md:28: The dialog shows the total at the bottom. [ACT-21]. ACT-21 states only whether the total adds or subtracts the fee. It does not state that a total is shown or where. (apps/client/src/app/pages/portfolio/activities/create-or-update-activity-dialog/create-or-update-activity-dialog.html onCancel \"[value]=\\\"total\\\"\")",
+    "unsupported: docs/activity-dialog/analyst.md:48: 3c. The same fields apply as for Buy.. The only row cited is ACT-21, which covers the total. No cited row says Sell has the same fields as Buy. (apps/client/src/app/pages/portfolio/activities/create-or-update-activity-dialog/create-or-update-activity-dialog.component.ts GfCreateOrUpdateActivityDialogComponent.ngOnInit \"['BUY', 'FEE', 'VALUABLE'].includes(\")",
+    "unsupported: docs/activity-dialog/analyst.md:56: 3g. The fields match Interest.. Matching Interest includes the Value price label, which is ACT-16. The branch does not cite ACT-16. (apps/client/src/app/pages/portfolio/activities/create-or-update-activity-dialog/create-or-update-activity-dialog.html unitPrice \"@case ('LIABILITY') {\")",
+    "unsupported: docs/activity-dialog/analyst.md:32: 1a. The user opens the clone address of an existing activity.. docs/doc-rules.md Flow: a branch lists what happens with its own bracketed rows. This branch cites none, though ACT-01 backs the clone address. (apps/client/src/app/pages/portfolio/activities/activities-page.routes.ts routes \"data: { mode: 'clone' },\")",
+    "unsupported: docs/activity-dialog/analyst.md:34: 1b. The user opens the update address of an existing activity.. docs/doc-rules.md Flow: a branch lists what happens with its own bracketed rows. This branch cites none, though ACT-01 backs the update address. (apps/client/src/app/pages/portfolio/activities/activities-page.routes.ts routes \"data: { mode: 'update' },\")",
+    "unsupported: docs/activity-dialog/developer.md:30: Update mode needs an activity, the update permission and the update scope. Add and clone need the create permission and scope.. isWriteRestricted also returns true when user.settings.isRestrictedView is set. Step 5 omits that clause of the helper's body. (apps/client/src/app/pages/portfolio/activities/activity-dialog-host/activity-dialog-host.component.ts GfActivityDialogHostComponent.isWriteRestricted \"!!user?.settings?.isRestrictedView\")",
+    "unsupported: docs/activity-dialog/developer.md:41: On success the host refreshes the user, which reloads the activities page.. The cited code refreshes the user and navigates back. The reload is done by the activities page subscribing to userService.stateChanged, which the step does not cite. (apps/client/src/app/pages/portfolio/activities/activities-page.component.ts GfActivitiesPageComponent.ngOnInit \"this.userService.stateChanged\")",
+    "unsupported: docs/activity-dialog/developer.md:55: Their `symbol` falls back to `name`.. For Fee, Interest, Liability and Valuable the search symbol is never read. The symbol is always the name. A fallback to name applies only to the other types. (apps/client/src/app/pages/portfolio/activities/create-or-update-activity-dialog/create-or-update-activity-dialog.component.ts GfCreateOrUpdateActivityDialogComponent.onSubmit \"? undefined\")",
+    "unsupported: docs/activity-dialog/developer.md:57: `dataSource` is optional in the add DTO for Fee, Interest and Liability.. @IsOptional() is unconditional, so dataSource is optional for every type. The list of three types comes from a comment, not from a condition. (libs/common/src/lib/dtos/create-order.dto.ts CreateOrderDto.dataSource \"@IsOptional()\")",
+    "unsupported: docs/activity-dialog/developer.md:68: The refresh of the user after Save isn't bound to the destroy reference. The refresh reloads the activities page.. The cited fragment is a comment. The code that shows the claim is the `this.userService.get(true).subscribe();` call without takeUntilDestroyed, plus the page's stateChanged subscription. (apps/client/src/app/pages/portfolio/activities/activity-dialog-host/activity-dialog-host.component.ts GfActivityDialogHostComponent.openDialog \"this.userService.get(true).subscribe();\")",
+    "unsupported: docs/activity-dialog/developer.md:81: Each branch sets the validators, the currency, the fee and the quantity.. The market-asset else branch sets only the validators. The Fee branch sets no fee value. Branch one sets quantity only for Valuable. Fee also sets Unit Price to 0, which the item omits. (apps/client/src/app/pages/portfolio/activities/create-or-update-activity-dialog/create-or-update-activity-dialog.component.ts GfCreateOrUpdateActivityDialogComponent.ngOnInit \"this.activityForm.get('searchSymbol')?.setValidators(Validators.required);\")",
+    "unsupported: docs/activity-dialog/developer.md:89: The label map fills from `ActivityType`, so a new key gets a label without a code change here.. The loop stores translate(ActivityType[type]). Whether translate returns a label for a new key lives outside the source set. The template also needs a new mat-option, as item 2 says. (apps/client/src/app/pages/portfolio/activities/create-or-update-activity-dialog/create-or-update-activity-dialog.component.ts GfCreateOrUpdateActivityDialogComponent.ngOnInit \"translate(\")",
+    "unsupported: docs/activity-dialog/developer.md:11: Hides fields through `d-none` wrappers and validator checks.. The cited fragment is the select trigger text, which shows no hiding. (apps/client/src/app/pages/portfolio/activities/create-or-update-activity-dialog/create-or-update-activity-dialog.html type \"typesTranslationMap[activityForm.get('type')?.value]\")",
+    "unsupported: docs/activity-dialog/developer.md:16: Runs the DTO validators and puts the first message on each failing control.. The cited `Promise.reject` line shows only the rejection. The first message is set by setErrors with Object.values(constraints)[0]. (libs/common/src/lib/utils/form.util.ts validateObjectForForm \"validationError: Object.values(constraints ?? {})[0]\")",
+    "unsupported: docs/activity-dialog/developer.md:8: Loads user and activity, decides who may open the dialog, builds the defaults, sends the request.. The cited `this.dialog.open<` shows only that the host opens the dialog. Each other role needs its own code. (apps/client/src/app/pages/portfolio/activities/activity-dialog-host/activity-dialog-host.component.ts GfActivityDialogHostComponent.ngOnInit \"this.dialogRef?.close();\")",
+    "unsupported: docs/activity-dialog/developer.md:10: Builds the form, wires type rules, syncs the cash balance control, validates on submit.. The cited fragment only assigns `mode`. It shows none of the four roles. (apps/client/src/app/pages/portfolio/activities/create-or-update-activity-dialog/create-or-update-activity-dialog.component.ts GfCreateOrUpdateActivityDialogComponent.onSubmit \"await validateObjectForForm({\")",
+    "unsupported: docs/activity-dialog/developer.md:12: `id` and `unitPrice` may be `null`.. The cited fragment shows `id: string | null;`. The `unitPrice: number | null;` member is a second piece of code and is not cited. (apps/client/src/app/pages/portfolio/activities/create-or-update-activity-dialog/interfaces/interfaces.ts CreateOrUpdateActivityDialogParams \"unitPrice: number | null;\")"
+  ],
+  "required": 172,
+  "total": 172,
+  "unsupported": [
+    {
+      "item": "docs/activity-dialog/analyst.md:126",
+      "claim": "Failing fields are marked invalid, and the dialog stays open.",
+      "kind": "partial",
+      "reason": "validateObjectForForm marks only DTO properties that have a form control of the same name or `<name>InCustomCurrency`. A failing `symbol` or `customCurrency` marks no control, and the dialog stays open only because onSubmit catches and logs the rejection.",
+      "code": "libs/common/src/lib/utils/form.util.ts validateObjectForForm \"const formControl = form.get(property);\""
+    },
+    {
+      "item": "docs/activity-dialog/analyst.md:64",
+      "claim": "9b. The dialog marks each failing field invalid and stays open.",
+      "kind": "partial",
+      "reason": "Only failures whose DTO property matches a form control name get marked. `symbol` and `customCurrency` have no control with that name, so those fields are not marked.",
+      "code": "libs/common/src/lib/utils/form.util.ts validateObjectForForm \"if (formControl) {\""
+    },
+    {
+      "item": "docs/activity-dialog/analyst.md:93",
+      "claim": "The currency is empty until the user picks an asset, and the select stays hidden until then.",
+      "kind": "partial",
+      "reason": "The type subscription sets currency and currencyOfUnitPrice from the account for Fee, Interest, Liability and Valuable. Switching from one of those to Buy leaves the currency filled and the select visible before any asset is picked.",
+      "code": "apps/client/src/app/pages/portfolio/activities/create-or-update-activity-dialog/create-or-update-activity-dialog.component.ts GfCreateOrUpdateActivityDialogComponent.ngOnInit \"this.activityForm.get('currencyOfUnitPrice')?.setValue(currency);\""
+    },
+    {
+      "item": "docs/activity-dialog/analyst.md:97",
+      "claim": "In clone mode the dialog starts from the original activity's Quantity, Note, Tags and Account.",
+      "kind": "partial",
+      "reason": "The host spreads the whole activity, so the clone also starts with the original's Type, asset (symbol and Name), price currency, Asset Class and Asset Sub Class. The list is shorter than what is carried over.",
+      "code": "apps/client/src/app/pages/portfolio/activities/activity-dialog-host/activity-dialog-host.component.ts GfActivityDialogHostComponent.ngOnInit \"...activity,\""
+    },
+    {
+      "item": "docs/activity-dialog/analyst.md:104",
+      "claim": "All three addresses sit behind a sign-in guard.",
+      "kind": "partial",
+      "reason": "The route only shows `canActivate: [AuthGuard]`. What AuthGuard checks lives outside the source set, so calling it a sign-in guard states its behaviour from its name.",
+      "code": "apps/client/src/app/pages/portfolio/activities/activities-page.routes.ts routes \"canActivate: [AuthGuard],\""
+    },
+    {
+      "item": "docs/activity-dialog/analyst.md:113",
+      "claim": "The asset search lists the user's active holdings, without holdings of the Cash sub class, sorted by name.",
+      "kind": "partial",
+      "reason": "The dialog builds `defaultLookupItems` and passes them to gf-symbol-autocomplete. How the autocomplete uses them lives outside the source set, and the doc does not say it depends on that.",
+      "code": "apps/client/src/app/pages/portfolio/activities/create-or-update-activity-dialog/create-or-update-activity-dialog.html searchSymbol \"[defaultLookupItems]=\\\"defaultLookupItems\\\"\""
+    },
+    {
+      "item": "docs/activity-dialog/analyst.md:121",
+      "claim": "In add mode the currency beside the price follows the asset's currency for Buy, Dividend and Sell.",
+      "kind": "citation-shows-nothing",
+      "reason": "The cited fragment sets the hidden `currency` control. The control beside the price is `currencyOfUnitPrice`, set on a separate line.",
+      "code": "apps/client/src/app/pages/portfolio/activities/create-or-update-activity-dialog/create-or-update-activity-dialog.component.ts GfCreateOrUpdateActivityDialogComponent.updateAssetProfile \"this.activityForm.get('currency')?.setValue(currency);\""
+    },
+    {
+      "item": "docs/activity-dialog/analyst.md:127",
+      "claim": "A saved add or clone creates an activity.",
+      "kind": "missing-citation",
+      "reason": "The claim needs postActivity. The row cites only the putActivity branch of the ternary.",
+      "code": "apps/client/src/app/pages/portfolio/activities/activity-dialog-host/activity-dialog-host.component.ts GfActivityDialogHostComponent.openDialog \": this.dataService.postActivity(result as CreateOrderDto);\""
+    },
+    {
+      "item": "docs/activity-dialog/analyst.md:132",
+      "claim": "It also needs a Buy or Sell type and Date today.",
+      "kind": "partial",
+      "reason": "The button reads data.activity.type, the type the dialog opened with, not the Type picked now. The condition also requires data.activity.type to be set.",
+      "code": "apps/client/src/app/pages/portfolio/activities/create-or-update-activity-dialog/create-or-update-activity-dialog.html applyCurrentMarketPrice \"data.activity.type &&\""
+    },
+    {
+      "item": "docs/activity-dialog/analyst.md:141",
+      "claim": "The Date picker filter is the only limit on Date.",
+      "kind": "partial",
+      "reason": "The date control also has Validators.required, which keeps Save disabled while Date is empty. The Date input also carries the datepicker's own parse validation.",
+      "code": "apps/client/src/app/pages/portfolio/activities/create-or-update-activity-dialog/create-or-update-activity-dialog.component.ts GfCreateOrUpdateActivityDialogComponent.ngOnInit \"date: [this.data.activity?.date, Validators.required],\""
+    },
+    {
+      "item": "docs/activity-dialog/analyst.md:16",
+      "claim": "Sell | Stocks, ETFs, bonds, cryptocurrencies, commodities.",
+      "kind": "citation-shows-nothing",
+      "reason": "The fragment is the mat-option tag. It shows the Sell option exists but not its description text.",
+      "code": "apps/client/src/app/pages/portfolio/activities/create-or-update-activity-dialog/create-or-update-activity-dialog.html type \"<mat-option value=\\\"SELL\\\">\""
+    },
+    {
+      "item": "docs/activity-dialog/analyst.md:28",
+      "claim": "The dialog shows the total at the bottom. [ACT-21]",
+      "kind": "step-beyond-rows",
+      "reason": "ACT-21 states only whether the total adds or subtracts the fee. It does not state that a total is shown or where.",
+      "code": "apps/client/src/app/pages/portfolio/activities/create-or-update-activity-dialog/create-or-update-activity-dialog.html onCancel \"[value]=\\\"total\\\"\""
+    },
+    {
+      "item": "docs/activity-dialog/analyst.md:48",
+      "claim": "3c. The same fields apply as for Buy.",
+      "kind": "step-beyond-rows",
+      "reason": "The only row cited is ACT-21, which covers the total. No cited row says Sell has the same fields as Buy.",
+      "code": "apps/client/src/app/pages/portfolio/activities/create-or-update-activity-dialog/create-or-update-activity-dialog.component.ts GfCreateOrUpdateActivityDialogComponent.ngOnInit \"['BUY', 'FEE', 'VALUABLE'].includes(\""
+    },
+    {
+      "item": "docs/activity-dialog/analyst.md:56",
+      "claim": "3g. The fields match Interest.",
+      "kind": "step-beyond-rows",
+      "reason": "Matching Interest includes the Value price label, which is ACT-16. The branch does not cite ACT-16.",
+      "code": "apps/client/src/app/pages/portfolio/activities/create-or-update-activity-dialog/create-or-update-activity-dialog.html unitPrice \"@case ('LIABILITY') {\""
+    },
+    {
+      "item": "docs/activity-dialog/analyst.md:32",
+      "claim": "1a. The user opens the clone address of an existing activity.",
+      "kind": "other",
+      "reason": "docs/doc-rules.md Flow: a branch lists what happens with its own bracketed rows. This branch cites none, though ACT-01 backs the clone address.",
+      "code": "apps/client/src/app/pages/portfolio/activities/activities-page.routes.ts routes \"data: { mode: 'clone' },\""
+    },
+    {
+      "item": "docs/activity-dialog/analyst.md:34",
+      "claim": "1b. The user opens the update address of an existing activity.",
+      "kind": "other",
+      "reason": "docs/doc-rules.md Flow: a branch lists what happens with its own bracketed rows. This branch cites none, though ACT-01 backs the update address.",
+      "code": "apps/client/src/app/pages/portfolio/activities/activities-page.routes.ts routes \"data: { mode: 'update' },\""
+    },
+    {
+      "item": "docs/activity-dialog/developer.md:30",
+      "claim": "Update mode needs an activity, the update permission and the update scope. Add and clone need the create permission and scope.",
+      "kind": "partial",
+      "reason": "isWriteRestricted also returns true when user.settings.isRestrictedView is set. Step 5 omits that clause of the helper's body.",
+      "code": "apps/client/src/app/pages/portfolio/activities/activity-dialog-host/activity-dialog-host.component.ts GfActivityDialogHostComponent.isWriteRestricted \"!!user?.settings?.isRestrictedView\""
+    },
+    {
+      "item": "docs/activity-dialog/developer.md:41",
+      "claim": "On success the host refreshes the user, which reloads the activities page.",
+      "kind": "missing-citation",
+      "reason": "The cited code refreshes the user and navigates back. The reload is done by the activities page subscribing to userService.stateChanged, which the step does not cite.",
+      "code": "apps/client/src/app/pages/portfolio/activities/activities-page.component.ts GfActivitiesPageComponent.ngOnInit \"this.userService.stateChanged\""
+    },
+    {
+      "item": "docs/activity-dialog/developer.md:55",
+      "claim": "Their `symbol` falls back to `name`.",
+      "kind": "wrong-verb",
+      "reason": "For Fee, Interest, Liability and Valuable the search symbol is never read. The symbol is always the name. A fallback to name applies only to the other types.",
+      "code": "apps/client/src/app/pages/portfolio/activities/create-or-update-activity-dialog/create-or-update-activity-dialog.component.ts GfCreateOrUpdateActivityDialogComponent.onSubmit \"? undefined\""
+    },
+    {
+      "item": "docs/activity-dialog/developer.md:57",
+      "claim": "`dataSource` is optional in the add DTO for Fee, Interest and Liability.",
+      "kind": "partial",
+      "reason": "@IsOptional() is unconditional, so dataSource is optional for every type. The list of three types comes from a comment, not from a condition.",
+      "code": "libs/common/src/lib/dtos/create-order.dto.ts CreateOrderDto.dataSource \"@IsOptional()\""
+    },
+    {
+      "item": "docs/activity-dialog/developer.md:68",
+      "claim": "The refresh of the user after Save isn't bound to the destroy reference. The refresh reloads the activities page.",
+      "kind": "citation-shows-nothing",
+      "reason": "The cited fragment is a comment. The code that shows the claim is the `this.userService.get(true).subscribe();` call without takeUntilDestroyed, plus the page's stateChanged subscription.",
+      "code": "apps/client/src/app/pages/portfolio/activities/activity-dialog-host/activity-dialog-host.component.ts GfActivityDialogHostComponent.openDialog \"this.userService.get(true).subscribe();\""
+    },
+    {
+      "item": "docs/activity-dialog/developer.md:81",
+      "claim": "Each branch sets the validators, the currency, the fee and the quantity.",
+      "kind": "contradicted",
+      "reason": "The market-asset else branch sets only the validators. The Fee branch sets no fee value. Branch one sets quantity only for Valuable. Fee also sets Unit Price to 0, which the item omits.",
+      "code": "apps/client/src/app/pages/portfolio/activities/create-or-update-activity-dialog/create-or-update-activity-dialog.component.ts GfCreateOrUpdateActivityDialogComponent.ngOnInit \"this.activityForm.get('searchSymbol')?.setValidators(Validators.required);\""
+    },
+    {
+      "item": "docs/activity-dialog/developer.md:89",
+      "claim": "The label map fills from `ActivityType`, so a new key gets a label without a code change here.",
+      "kind": "partial",
+      "reason": "The loop stores translate(ActivityType[type]). Whether translate returns a label for a new key lives outside the source set. The template also needs a new mat-option, as item 2 says.",
+      "code": "apps/client/src/app/pages/portfolio/activities/create-or-update-activity-dialog/create-or-update-activity-dialog.component.ts GfCreateOrUpdateActivityDialogComponent.ngOnInit \"translate(\""
+    },
+    {
+      "item": "docs/activity-dialog/developer.md:11",
+      "claim": "Hides fields through `d-none` wrappers and validator checks.",
+      "kind": "citation-shows-nothing",
+      "reason": "The cited fragment is the select trigger text, which shows no hiding.",
+      "code": "apps/client/src/app/pages/portfolio/activities/create-or-update-activity-dialog/create-or-update-activity-dialog.html type \"typesTranslationMap[activityForm.get('type')?.value]\""
+    },
+    {
+      "item": "docs/activity-dialog/developer.md:16",
+      "claim": "Runs the DTO validators and puts the first message on each failing control.",
+      "kind": "citation-shows-nothing",
+      "reason": "The cited `Promise.reject` line shows only the rejection. The first message is set by setErrors with Object.values(constraints)[0].",
+      "code": "libs/common/src/lib/utils/form.util.ts validateObjectForForm \"validationError: Object.values(constraints ?? {})[0]\""
+    },
+    {
+      "item": "docs/activity-dialog/developer.md:8",
+      "claim": "Loads user and activity, decides who may open the dialog, builds the defaults, sends the request.",
+      "kind": "citation-shows-nothing",
+      "reason": "The cited `this.dialog.open<` shows only that the host opens the dialog. Each other role needs its own code.",
+      "code": "apps/client/src/app/pages/portfolio/activities/activity-dialog-host/activity-dialog-host.component.ts GfActivityDialogHostComponent.ngOnInit \"this.dialogRef?.close();\""
+    },
+    {
+      "item": "docs/activity-dialog/developer.md:10",
+      "claim": "Builds the form, wires type rules, syncs the cash balance control, validates on submit.",
+      "kind": "citation-shows-nothing",
+      "reason": "The cited fragment only assigns `mode`. It shows none of the four roles.",
+      "code": "apps/client/src/app/pages/portfolio/activities/create-or-update-activity-dialog/create-or-update-activity-dialog.component.ts GfCreateOrUpdateActivityDialogComponent.onSubmit \"await validateObjectForForm({\""
+    },
+    {
+      "item": "docs/activity-dialog/developer.md:12",
+      "claim": "`id` and `unitPrice` may be `null`.",
+      "kind": "partial",
+      "reason": "The cited fragment shows `id: string | null;`. The `unitPrice: number | null;` member is a second piece of code and is not cited.",
+      "code": "apps/client/src/app/pages/portfolio/activities/create-or-update-activity-dialog/interfaces/interfaces.ts CreateOrUpdateActivityDialogParams \"unitPrice: number | null;\""
+    }
+  ]
+}
