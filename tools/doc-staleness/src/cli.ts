@@ -48,7 +48,11 @@ function check(args: string[]) {
       console.log(`${result.ok ? 'fresh' : 'FAIL '} ${result.id}`);
 
       for (const problem of result.problems) {
-        console.log(`  ${problem.kind}: ${problem.message}`);
+        const where = problem.doc
+          ? `${problem.doc}${problem.line ? `:${problem.line}` : ''}: `
+          : '';
+
+        console.log(`  ${problem.kind}: ${where}${problem.message}`);
       }
     }
   }

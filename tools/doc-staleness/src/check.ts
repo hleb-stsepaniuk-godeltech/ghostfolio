@@ -1,11 +1,15 @@
+import { checkDoc } from './doc-checks.ts';
 import { hashPrompts, hashSources } from './hash.ts';
 import type { Manifest } from './manifest.ts';
 import type { Repo } from './repo.ts';
+import { CitationResolver } from './resolvers.ts';
 
-// 'stale' needs a regen. 'error' needs a human: the source set itself cannot
-// be computed. Citation and sentence checks (#3) add their own kinds here.
+// 'stale' needs a regen. 'error' needs a human: the source set or a doc
+// cannot be read. 'citation', 'sentence' and 'format' point at a doc line.
 export interface Problem {
-  kind: 'error' | 'stale';
+  doc?: string;
+  kind: 'citation' | 'error' | 'format' | 'sentence' | 'stale';
+  line?: number;
   message: string;
 }
 
@@ -39,6 +43,12 @@ export function checkManifest(repo: Repo, manifest: Manifest): CheckResult {
         message: `regen prompt or doc rules changed since ${verifiedCommit}`
       });
     }
+  }
+
+  const resolver = new CitationResolver(repo);
+
+  for (const doc of manifest.docs) {
+    problems.push(...checkDoc(repo, resolver, doc));
   }
 
   return { id: manifest.id, ok: problems.length === 0, problems };

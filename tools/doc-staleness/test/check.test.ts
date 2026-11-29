@@ -50,6 +50,28 @@ describe('check', () => {
     ]);
   });
 
+  test('reports doc problems next to staleness', () => {
+    const manifest = recordState(makeRepo(), makeManifest(), 'abc123');
+    const renamed = makeRepo(
+      edit(
+        'app/feature/dialog/dialog.component.ts',
+        'public submit(',
+        'public save('
+      )
+    );
+
+    assert.deepEqual(checkManifest(renamed, manifest).problems, [
+      { kind: 'stale', message: 'source set changed since abc123' },
+      {
+        doc: 'docs/feature/developer.md',
+        kind: 'citation',
+        line: 5,
+        message:
+          "'GfDialogComponent.submit' not found in app/feature/dialog/dialog.component.ts"
+      }
+    ]);
+  });
+
   test('reports a source set that cannot be computed as an error', () => {
     const manifest = recordState(makeRepo(), makeManifest(), 'abc123');
     const broken = makeRepo({
