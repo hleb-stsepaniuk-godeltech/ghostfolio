@@ -11,7 +11,14 @@ import {
   triage,
   type RegenReport
 } from './ci.ts';
-import { changedFiles, changesSince, headCommit, sourceDiff } from './git.ts';
+import {
+  changedFiles,
+  changesSince,
+  fileAtCommit,
+  headCommit,
+  sourceDiff,
+  zeroContextDiff
+} from './git.ts';
 import { findManifests, saveManifest } from './manifest.ts';
 import {
   assessRun,
@@ -21,6 +28,14 @@ import {
   regenPlan
 } from './regen.ts';
 import { createFsRepo, REPO_ROOT } from './repo.ts';
+import {
+  assessReview,
+  loadReviewConfig,
+  reviewArgs,
+  reviewItems,
+  type ReviewOutput,
+  type UnsupportedClaim
+} from './review.ts';
 import { computeSourceSet, describeSourceSet } from './source-set.ts';
 
 const USAGE = `Usage: node tools/doc-staleness/src/cli.ts <command>
@@ -34,6 +49,12 @@ const USAGE = `Usage: node tools/doc-staleness/src/cli.ts <command>
   plan <id>                       what regen must do, as JSON
   diff <id>                       the source-set diff an update run reads
   regen <id>                      run /regen-docs headless, then check the docs
+  review-items <id> [--full]      what the reviewer must check, as JSON
+  review <id> [--full] [--out <file>]
+                                  run /review-docs headless, exit 1 when a
+                                  claim is unsupported or a required item
+                                  was not checked. Without --full it checks
+                                  what changed since the verified commit
   ci --out <file> --comment <file>
                                   check every doc, regen the stale ones and
                                   record them when all pass, exit 1 otherwise.
@@ -43,7 +64,7 @@ const USAGE = `Usage: node tools/doc-staleness/src/cli.ts <command>
 class UsageError extends Error {}
 
 // A scratch run takes about 10 minutes. A hung run must not block CI forever.
-const REGEN_TIMEOUT_MS = 45 * 60 * 1000;
+const CLAUDE_TIMEOUT_MS = 45 * 60 * 1000;
 
 function getManifest(id: string | undefined) {
   if (!id) {
@@ -161,6 +182,61 @@ function regen([id]: string[]) {
   return report.ok ? 0 : 1;
 }
 
+interface ClaudeOutput {
+  api_error_status?: number;
+  api_error_type?: string;
+  is_error?: boolean;
+  permission_denials?: { tool_name?: string }[];
+  result?: string;
+  // Set when the run was given --json-schema
+  structured_output?: unknown;
+  total_cost_usd?: number;
+}
+
+type HeadlessRun =
+  | { kind: 'no-credential'; message: string }
+  | { kind: 'no-json'; stdout: string }
+  | { kind: 'ok'; output: ClaudeOutput; status: number | null };
+
+// One headless claude run in a fresh config dir, the same locally and in CI
+function runHeadless(args: string[]): HeadlessRun {
+  let env: ReturnType<typeof claudeEnv>;
+  const configDir = mkdtempSync(join(tmpdir(), 'doc-claude-'));
+
+  try {
+    env = claudeEnv(process.env, configDir);
+  } catch (error) {
+    rmSync(configDir, { force: true, recursive: true });
+
+    return { kind: 'no-credential', message: (error as Error).message };
+  }
+
+  const run = (() => {
+    try {
+      return spawnSync('claude', args, {
+        cwd: REPO_ROOT,
+        encoding: 'utf8',
+        env,
+        maxBuffer: 64 * 1024 * 1024,
+        stdio: ['ignore', 'pipe', 'inherit'],
+        timeout: CLAUDE_TIMEOUT_MS
+      });
+    } finally {
+      rmSync(configDir, { force: true, recursive: true });
+    }
+  })();
+
+  if (run.error) {
+    throw run.error;
+  }
+
+  try {
+    return { kind: 'ok', output: JSON.parse(run.stdout), status: run.status };
+  } catch {
+    return { kind: 'no-json', stdout: run.stdout };
+  }
+}
+
 // Runs /regen-docs for a doc that is not fresh and reports what happened.
 // The docs are left as the run wrote them, also when it failed.
 function runRegen(id: string): RegenReport {
@@ -187,21 +263,6 @@ function runRegen(id: string): RegenReport {
       : `update ${id}: ${changed!.length} changed source file(s)`
   );
 
-  let env: ReturnType<typeof claudeEnv>;
-  const configDir = mkdtempSync(join(tmpdir(), 'doc-regen-'));
-
-  try {
-    env = claudeEnv(process.env, configDir);
-  } catch (error) {
-    rmSync(configDir, { force: true, recursive: true });
-
-    return {
-      ...report,
-      credential: 'missing',
-      problems: [(error as Error).message]
-    };
-  }
-
   const docs = manifest.docs.map(({ path }) => path);
   const readDocs = () => {
     const repo = createFsRepo(REPO_ROOT);
@@ -209,46 +270,22 @@ function runRegen(id: string): RegenReport {
     return Object.fromEntries(docs.map((path) => [path, repo.readFile(path)]));
   };
   const before = readDocs();
-  const run = (() => {
-    try {
-      return spawnSync(
-        'claude',
-        claudeArgs(loadRegenConfig(REPO_ROOT), manifest, process.env),
-        {
-          cwd: REPO_ROOT,
-          encoding: 'utf8',
-          env,
-          maxBuffer: 64 * 1024 * 1024,
-          stdio: ['ignore', 'pipe', 'inherit'],
-          timeout: REGEN_TIMEOUT_MS
-        }
-      );
-    } finally {
-      rmSync(configDir, { force: true, recursive: true });
-    }
-  })();
+  const run = runHeadless(
+    claudeArgs(loadRegenConfig(REPO_ROOT), manifest, process.env)
+  );
 
-  if (run.error) {
-    throw run.error;
+  if (run.kind === 'no-credential') {
+    return { ...report, credential: 'missing', problems: [run.message] };
   }
 
-  let output: {
-    api_error_status?: number;
-    api_error_type?: string;
-    is_error?: boolean;
-    permission_denials?: { tool_name?: string }[];
-    result?: string;
-    total_cost_usd?: number;
-  };
-
-  try {
-    output = JSON.parse(run.stdout);
-  } catch {
+  if (run.kind === 'no-json') {
     return {
       ...report,
       problems: [`claude printed no JSON result:\n${run.stdout}`]
     };
   }
+
+  const { output } = run;
 
   report.summary = output.result ?? '';
   report.costUsd = output.total_cost_usd ?? null;
@@ -290,6 +327,122 @@ function runRegen(id: string): RegenReport {
     ok: result.ok,
     problems: result.problems.map(formatProblem)
   };
+}
+
+function getReviewItems(args: string[]) {
+  const full = args.includes('--full');
+  const [id] = args.filter(
+    (arg, i) => !arg.startsWith('--') && args[i - 1] !== '--out'
+  );
+  const { manifest } = getManifest(id);
+
+  return reviewItems(createFsRepo(REPO_ROOT), manifest, full, {
+    changesSince: (since) => changesSince(REPO_ROOT, since),
+    docDiff: (since, path) => zeroContextDiff(REPO_ROOT, since, path),
+    fileAtCommit: (since, path) => fileAtCommit(REPO_ROOT, since, path)
+  });
+}
+
+// What the reviewer must check. The review command runs this itself, the
+// script runs it again to judge the result, so both see the same list.
+function reviewItemsCommand(args: string[]) {
+  console.log(JSON.stringify(getReviewItems(args), null, 2));
+
+  return 0;
+}
+
+// An independent run that sees only the docs and the code: no regen
+// reasoning, no change summary. The script, not the model, decides the
+// verdict.
+function review(args: string[]) {
+  const items = getReviewItems(args);
+  const outIndex = args.indexOf('--out');
+  const out = outIndex === -1 ? undefined : optionValue(args, '--out');
+  const report = {
+    base: items.base,
+    costUsd: null as number | null,
+    id: items.id,
+    missing: [] as string[],
+    mode: items.mode,
+    notes: [] as string[],
+    ok: false,
+    problems: [] as string[],
+    required: items.required.length,
+    total: items.total,
+    unsupported: [] as UnsupportedClaim[]
+  };
+  const finish = () => {
+    if (out) {
+      writeFileSync(out, `${JSON.stringify(report, null, 2)}\n`);
+    }
+
+    for (const problem of report.problems) {
+      console.log(`  ${problem}`);
+    }
+
+    console.log(`${report.ok ? 'clean' : 'FAIL '} ${items.id}`);
+
+    return report.ok ? 0 : 1;
+  };
+
+  console.log(
+    `review ${items.id} (${items.mode}): ${items.required.length} of ${items.total} item(s)`
+  );
+
+  if (items.required.length === 0) {
+    report.ok = true;
+
+    return finish();
+  }
+
+  const run = runHeadless(
+    reviewArgs(
+      loadReviewConfig(REPO_ROOT),
+      items.id,
+      items.mode === 'full',
+      process.env
+    )
+  );
+
+  if (run.kind !== 'ok') {
+    report.problems.push(
+      run.kind === 'no-credential'
+        ? run.message
+        : `claude printed no JSON result:\n${run.stdout}`
+    );
+
+    return finish();
+  }
+
+  const { output } = run;
+
+  report.costUsd = output.total_cost_usd ?? null;
+  console.log(`cost: ${report.costUsd ?? 'unknown'} USD`);
+
+  if (run.status !== 0 || output.is_error) {
+    report.problems.push(
+      credentialProblem(output)
+        ? `credential rejected: ${output.result ?? ''}`
+        : `claude reported an error (exit ${run.status}): ${output.result ?? ''}`
+    );
+
+    return finish();
+  }
+
+  const result = assessReview(items.required, output.structured_output);
+  const structured = output.structured_output as Partial<ReviewOutput>;
+
+  report.missing = result.missing;
+  report.notes = Array.isArray(structured?.notes) ? structured.notes : [];
+  report.ok = result.ok;
+  report.problems = result.problems;
+  report.unsupported = result.unsupported;
+
+  for (const note of report.notes) {
+    console.log(`  note: ${note}`);
+  }
+
+  return finish();
 }
 
 function optionValue(args: string[], name: string) {
@@ -426,6 +579,8 @@ const commands: Record<string, (args: string[]) => number> = {
   plan,
   record,
   regen,
+  review,
+  'review-items': reviewItemsCommand,
   sources
 };
 

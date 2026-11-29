@@ -1,0 +1,10 @@
+{
+  "model": "claude-sonnet-5-5",
+  "modelEnv": "DOC_REVIEW_MODEL",
+  "allowedTools": [
+    "Read",
+    "Grep",
+    "Glob",
+    "Bash(node tools/doc-staleness/src/cli.ts review-items *)"
+  ]
+}

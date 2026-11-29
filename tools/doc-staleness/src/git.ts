@@ -62,6 +62,35 @@ export function parseChanges(nameStatus: string, untracked: string) {
   return changes;
 }
 
+// The file as the commit has it, undefined when it did not exist there
+export function fileAtCommit(repoRoot: string, commit: string, path: string) {
+  try {
+    return execFileSync('git', ['show', `${commit}:${path}`], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+      stdio: ['ignore', 'pipe', 'ignore']
+    });
+  } catch {
+    return undefined;
+  }
+}
+
+// No context lines, so every hunk covers exactly the lines that changed
+export function zeroContextDiff(repoRoot: string, since: string, path: string) {
+  // A diff driver or forced colour would hide the @@ hunk headers
+  return gitRaw(repoRoot, [
+    'diff',
+    '-U0',
+    '--no-color',
+    '--no-ext-diff',
+    '--no-renames',
+    since,
+    '--',
+    path
+  ]);
+}
+
 // The diff the update run reads. Untracked files have none, the run reads
 // them whole.
 export function sourceDiff(repoRoot: string, since: string, files: string[]) {
