@@ -6,6 +6,7 @@ import {
   assessRun,
   claudeArgs,
   claudeEnv,
+  parseClaudeOutput,
   regenPlan,
   type RegenConfig
 } from '../src/regen.ts';
@@ -430,5 +431,54 @@ describe('assessRun', () => {
         { problems: ['docs/b.md was deleted'], warnings: [] }
       );
     });
+  });
+});
+
+describe('parseClaudeOutput', () => {
+  const turn = (input: number, cacheRead: number, cacheWrite: number) =>
+    JSON.stringify({
+      message: {
+        usage: {
+          cache_creation_input_tokens: cacheWrite,
+          cache_read_input_tokens: cacheRead,
+          input_tokens: input,
+          output_tokens: 10
+        }
+      },
+      type: 'assistant'
+    });
+  const result = JSON.stringify({
+    num_turns: 2,
+    result: 'done',
+    total_cost_usd: 1.5,
+    type: 'result'
+  });
+
+  test('reads a single JSON result', () => {
+    assert.deepEqual(parseClaudeOutput(result), {
+      output: JSON.parse(result),
+      peakContextTokens: null
+    });
+  });
+
+  test('reads the result line of a stream and the largest turn', () => {
+    const stdout = [
+      JSON.stringify({ subtype: 'init', type: 'system' }),
+      turn(5, 1000, 200),
+      turn(3, 40000, 900),
+      turn(2, 30000, 0),
+      result,
+      ''
+    ].join('\n');
+
+    assert.deepEqual(parseClaudeOutput(stdout), {
+      output: JSON.parse(result),
+      peakContextTokens: 40903
+    });
+  });
+
+  test('is undefined when no result was printed', () => {
+    assert.equal(parseClaudeOutput('not json'), undefined);
+    assert.equal(parseClaudeOutput(turn(1, 2, 3)), undefined);
   });
 });

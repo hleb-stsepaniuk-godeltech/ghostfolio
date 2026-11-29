@@ -145,6 +145,65 @@ export function claudeArgs(
   ];
 }
 
+interface TurnUsage {
+  cache_creation_input_tokens?: number;
+  cache_read_input_tokens?: number;
+  input_tokens?: number;
+}
+
+// --output-format json prints one result object. stream-json --verbose
+// prints one line per message, the result last, and the usage of every
+// turn. A turn's input is the whole context at that point, so the largest
+// one is the peak context. The result's usage only has the sum of turns.
+export function parseClaudeOutput(
+  stdout: string
+):
+  | { output: Record<string, unknown>; peakContextTokens: number | null }
+  | undefined {
+  try {
+    const output = JSON.parse(stdout);
+
+    if (output?.type === 'result' || !('type' in (output ?? {}))) {
+      return { output, peakContextTokens: null };
+    }
+  } catch {
+    // A stream, or no JSON at all
+  }
+
+  let output: Record<string, unknown> | undefined;
+  let peak: number | null = null;
+
+  for (const line of stdout.split('\n')) {
+    let message: {
+      message?: { usage?: TurnUsage };
+      type?: string;
+    };
+
+    try {
+      message = JSON.parse(line);
+    } catch {
+      continue;
+    }
+
+    if (message.type === 'result') {
+      output = message as Record<string, unknown>;
+    }
+
+    const usage = message.type === 'assistant' && message.message?.usage;
+
+    if (usage) {
+      const context =
+        (usage.input_tokens ?? 0) +
+        (usage.cache_read_input_tokens ?? 0) +
+        (usage.cache_creation_input_tokens ?? 0);
+
+      peak = Math.max(peak ?? 0, context);
+    }
+  }
+
+  return output ? { output, peakContextTokens: peak } : undefined;
+}
+
 const CREDENTIALS = ['CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_API_KEY'];
 
 // A fresh config dir keeps the user's CLAUDE.md, memory, settings and plugins
