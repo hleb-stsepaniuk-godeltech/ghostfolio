@@ -1,5 +1,5 @@
 import type { Problem } from './check.ts';
-import { containsFragment, parseCitation, type Citation } from './citation.ts';
+import { countFragment, parseCitation, type Citation } from './citation.ts';
 import type { DocOwner } from './manifest.ts';
 import {
   findCodeSpans,
@@ -106,9 +106,23 @@ export function checkDoc(
   return problems.sort((a, b) => a.line! - b.line!);
 }
 
+// A template element inside its label is also in the label's piece, so a
+// piece contained in another one of the same span is not counted again
+function distinctPieces(pieces: string[]) {
+  return pieces.filter(
+    (piece, i) =>
+      !pieces.some(
+        (other, j) =>
+          j !== i && other.includes(piece) && (other !== piece || j < i)
+      )
+  );
+}
+
 // Returns why the citation is broken, or undefined when the fragment is
-// inside the resolved span. Whether it supports the claim is the reviewer's
-// call, not this script's.
+// inside the resolved span exactly once. A fragment that matches twice
+// leaves open which line the claim rests on, and the fix is a longer
+// fragment. Whether it supports the claim is the reviewer's call, not this
+// script's.
 function verifyCitation(resolver: CitationResolver, citation: Citation) {
   let spans: string[][];
 
@@ -118,13 +132,33 @@ function verifyCitation(resolver: CitationResolver, citation: Citation) {
     return (error as Error).message;
   }
 
-  const found = spans.some((pieces) =>
-    pieces.some((piece) => containsFragment(piece, citation.fragment))
-  );
+  // Elements that share an ancestor each carry its start tag, which is one
+  // place in the source. The first piece of a span is the element itself.
+  const counted = new Set<string>();
+  let matches = 0;
 
-  return found
-    ? undefined
-    : `fragment "${citation.fragment}" not found in ${citation.locator} (${citation.file})`;
+  for (const pieces of spans) {
+    for (const piece of distinctPieces(pieces)) {
+      if (piece !== pieces[0]) {
+        if (counted.has(piece)) {
+          continue;
+        }
+
+        counted.add(piece);
+      }
+
+      matches += countFragment(piece, citation.fragment);
+    }
+  }
+  const where = `${citation.locator} (${citation.file})`;
+
+  if (matches === 0) {
+    return `fragment "${citation.fragment}" not found in ${where}`;
+  }
+
+  return matches > 1
+    ? `fragment "${citation.fragment}" matches ${matches} times in ${where}, quote a longer fragment`
+    : undefined;
 }
 
 // Citations and bracketed row references don't count, any other code span is

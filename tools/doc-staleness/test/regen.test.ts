@@ -8,6 +8,9 @@ import {
   claudeEnv,
   parseClaudeOutput,
   regenPlan,
+  runPasses,
+  type Pass,
+  type PassRun,
   type RegenConfig
 } from '../src/regen.ts';
 import { edit, makeManifest, makeRepo } from './fixture.ts';
@@ -242,6 +245,254 @@ describe('claudeArgs', () => {
       'Write(docs/feature/analyst.md)',
       'Edit(docs/feature/developer.md)',
       'Write(docs/feature/developer.md)'
+    ]);
+  });
+
+  test('the verify pass runs /verify-docs and may only edit the docs', () => {
+    const args = claudeArgs(config, makeManifest(), {}, 'verify');
+    const tools = args.slice(args.indexOf('--allowedTools') + 1);
+
+    assert.deepEqual(args.slice(0, 2), ['-p', '/verify-docs feature']);
+    assert.equal(args[args.indexOf('--model') + 1], 'some-model');
+    assert.deepEqual(tools, [
+      'Read',
+      'Grep',
+      'Edit(docs/feature/analyst.md)',
+      'Edit(docs/feature/developer.md)'
+    ]);
+  });
+});
+
+describe('runPasses', () => {
+  const docs = ['docs/a.md', 'docs/b.md'];
+  const rows = (...ids: string[]) =>
+    `| ID | Rule | Source |\n| --- | --- | --- |\n${ids
+      .map((id) => `| ${id} | Text. | \`x\` |`)
+      .join('\n')}\n`;
+  const ok = (result: string, cost: number | undefined): PassRun => ({
+    kind: 'ok',
+    output: { is_error: false, result, total_cost_usd: cost },
+    status: 0
+  });
+
+  // Each pass sets the docs it is given, then returns its run
+  function setup(
+    passes: Partial<
+      Record<
+        Pass,
+        { docs?: Record<string, string | undefined>; run: Error | PassRun }
+      >
+    >,
+    checkOk = true
+  ) {
+    let state: Record<string, string | undefined> = {
+      'docs/a.md': rows('ACT-01'),
+      'docs/b.md': 'old b'
+    };
+    const calls: string[] = [];
+
+    const report = runPasses({
+      check: () => {
+        calls.push('check');
+
+        return { ok: checkOk, problems: checkOk ? [] : ['line 3: broken'] };
+      },
+      docs,
+      mode: 'scratch',
+      readDocs: () => ({ ...state }),
+      run: (pass) => {
+        calls.push(pass);
+        const step = passes[pass];
+
+        assert.ok(step, `unexpected ${pass} pass`);
+        state = { ...state, ...step.docs };
+
+        if (step.run instanceof Error) {
+          throw step.run;
+        }
+
+        return step.run;
+      }
+    });
+
+    return { calls, report };
+  }
+
+  test('writes, verifies, then checks, and adds the costs', () => {
+    const { calls, report } = setup({
+      verify: {
+        docs: { 'docs/a.md': rows('ACT-01', 'ACT-02', 'ACT-03') },
+        run: ok('Fixed ACT-01.', 0.5)
+      },
+      write: {
+        docs: { 'docs/a.md': rows('ACT-01', 'ACT-02'), 'docs/b.md': 'new b' },
+        run: ok('## Analyst doc\nWrote it.', 1.25)
+      }
+    });
+
+    assert.deepEqual(calls, ['write', 'verify', 'check']);
+    assert.equal(report.ok, true);
+    assert.equal(report.costUsd, 1.75);
+    assert.deepEqual(report.problems, []);
+    assert.equal(
+      report.summary,
+      '## Analyst doc\nWrote it.\n\n## Verify\nFixed ACT-01.'
+    );
+  });
+
+  test('a verify pass that changes nothing passes', () => {
+    const { calls, report } = setup({
+      verify: { run: ok('Nothing to fix.', 0.5) },
+      write: {
+        docs: { 'docs/a.md': rows('ACT-01', 'ACT-02'), 'docs/b.md': 'new b' },
+        run: ok('Wrote it.', 1)
+      }
+    });
+
+    assert.deepEqual(calls, ['write', 'verify', 'check']);
+    assert.equal(report.ok, true);
+  });
+
+  test('reports the check problems after the verify pass', () => {
+    const { report } = setup(
+      {
+        verify: { run: ok('Done.', 0.5) },
+        write: {
+          docs: { 'docs/a.md': 'new a', 'docs/b.md': 'new b' },
+          run: ok('Wrote.', 1)
+        }
+      },
+      false
+    );
+
+    assert.equal(report.ok, false);
+    assert.deepEqual(report.problems, ['line 3: broken']);
+  });
+
+  test('a failed write pass skips the verify pass and the check', () => {
+    const { calls, report } = setup({
+      write: { docs: { 'docs/b.md': 'new b' }, run: ok('Wrote b.', 1) }
+    });
+
+    assert.deepEqual(calls, ['write']);
+    assert.equal(report.ok, false);
+    assert.equal(report.costUsd, 1);
+    assert.deepEqual(report.problems, ['docs/a.md was not rewritten']);
+  });
+
+  test('a verify pass that drops a row fails before the check', () => {
+    const { calls, report } = setup({
+      verify: {
+        docs: { 'docs/a.md': rows('ACT-01') },
+        run: ok('Merged rows.', 0.5)
+      },
+      write: {
+        docs: { 'docs/a.md': rows('ACT-01', 'ACT-02'), 'docs/b.md': 'new b' },
+        run: ok('Wrote.', 1)
+      }
+    });
+
+    assert.deepEqual(calls, ['write', 'verify']);
+    assert.equal(report.ok, false);
+    assert.equal(report.costUsd, 1.5);
+    assert.deepEqual(report.problems, [
+      'verify pass: docs/a.md lost row IDs: ACT-02'
+    ]);
+  });
+
+  test('a verify pass that errors fails', () => {
+    const { report } = setup({
+      verify: {
+        run: {
+          kind: 'ok',
+          output: { is_error: true, result: 'boom', total_cost_usd: 0.1 },
+          status: 1
+        }
+      },
+      write: {
+        docs: { 'docs/a.md': 'new a', 'docs/b.md': 'new b' },
+        run: ok('Wrote.', 1)
+      }
+    });
+
+    assert.equal(report.ok, false);
+    assert.deepEqual(report.problems, [
+      'verify pass: claude reported an error (exit 1)'
+    ]);
+  });
+
+  test('the cost is unknown when a pass that ran reported none', () => {
+    const { report } = setup({
+      verify: { run: ok('Done.', undefined) },
+      write: {
+        docs: { 'docs/a.md': 'new a', 'docs/b.md': 'new b' },
+        run: ok('Wrote.', 1)
+      }
+    });
+
+    assert.equal(report.costUsd, null);
+  });
+
+  test('a rejected credential stops before the verify pass', () => {
+    const { calls, report } = setup({
+      write: {
+        run: {
+          kind: 'ok',
+          output: {
+            api_error_status: 401,
+            is_error: true,
+            result: 'Invalid API key'
+          },
+          status: 1
+        }
+      }
+    });
+
+    assert.deepEqual(calls, ['write']);
+    assert.equal(report.credential, 'rejected');
+    assert.deepEqual(report.problems, ['credential rejected: Invalid API key']);
+  });
+
+  test('a missing credential stops before any run', () => {
+    const { calls, report } = setup({
+      write: { run: { kind: 'no-credential', message: 'No credential.' } }
+    });
+
+    assert.deepEqual(calls, ['write']);
+    assert.equal(report.credential, 'missing');
+    assert.deepEqual(report.problems, ['No credential.']);
+  });
+
+  test('a verify pass without a JSON result fails', () => {
+    const { report } = setup({
+      verify: { run: { kind: 'no-json', stdout: 'oops' } },
+      write: {
+        docs: { 'docs/a.md': 'new a', 'docs/b.md': 'new b' },
+        run: ok('Wrote.', 1)
+      }
+    });
+
+    assert.equal(report.ok, false);
+    assert.deepEqual(report.problems, [
+      'verify pass: claude printed no JSON result:\noops'
+    ]);
+  });
+
+  test('a verify pass that crashes keeps the write summary', () => {
+    const { calls, report } = setup({
+      verify: { run: new Error('spawnSync claude ETIMEDOUT') },
+      write: {
+        docs: { 'docs/a.md': 'new a', 'docs/b.md': 'new b' },
+        run: ok('Wrote.', 1)
+      }
+    });
+
+    assert.deepEqual(calls, ['write', 'verify']);
+    assert.equal(report.ok, false);
+    assert.equal(report.summary, 'Wrote.');
+    assert.equal(report.costUsd, null);
+    assert.deepEqual(report.problems, [
+      'verify pass: spawnSync claude ETIMEDOUT'
     ]);
   });
 });

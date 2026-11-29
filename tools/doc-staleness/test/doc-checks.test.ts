@@ -67,6 +67,108 @@ describe('citations', () => {
     });
   });
 
+  describe('a fragment that matches more than once', () => {
+    const twice = edit(
+      'lib/permissions.ts',
+      '  return true;',
+      '  if (isAdmin()) {\n    return true;\n  }\n\n  return true;'
+    );
+
+    test('fails and asks for a longer fragment', () => {
+      assert.deepEqual(
+        check(
+          'developer',
+          'Text.\n\nSee `lib/permissions.ts hasPermission "return true;"`.\n',
+          twice
+        ),
+        [
+          {
+            doc: DEVELOPER,
+            kind: 'citation',
+            line: 3,
+            message:
+              'fragment "return true;" matches 2 times in hasPermission (lib/permissions.ts), quote a longer fragment'
+          }
+        ]
+      );
+    });
+
+    test('passes once it is long enough to match once', () => {
+      assert.deepEqual(
+        check(
+          'developer',
+          'See `lib/permissions.ts hasPermission "}  return true;"`.\n',
+          twice
+        ),
+        []
+      );
+    });
+
+    test('an element inside its label counts once', () => {
+      const labelled = edit(
+        'app/feature/dialog/dialog.html',
+        '<input formControlName="comment" />',
+        '<label>Note <input formControlName="comment" /></label>'
+      );
+
+      assert.deepEqual(
+        check(
+          'developer',
+          'See `app/feature/dialog/dialog.html comment "formControlName="comment""`.\n',
+          labelled
+        ),
+        []
+      );
+    });
+
+    describe('a locator with several elements', () => {
+      const twoCancels = edit(
+        'app/feature/dialog/dialog.html',
+        '<button type="button" (click)="cancel()">Cancel</button>',
+        '<button type="button" (click)="cancel()">Cancel</button>\n  <a (click)="cancel()">Back</a>'
+      );
+
+      test('counts an ancestor they share once', () => {
+        assert.deepEqual(
+          check(
+            'developer',
+            'See `app/feature/dialog/dialog.html cancel "<form [formGroup]="form""`.\n',
+            twoCancels
+          ),
+          []
+        );
+      });
+
+      test('counts a fragment in each element', () => {
+        assert.match(
+          check(
+            'developer',
+            'See `app/feature/dialog/dialog.html cancel "(click)="cancel()""`.\n',
+            twoCancels
+          )[0].message,
+          /matches 2 times/
+        );
+      });
+    });
+
+    test('counts matches that overlap', () => {
+      const repeated = edit(
+        'lib/permissions.ts',
+        'return true;',
+        'return "aaa";'
+      );
+
+      assert.match(
+        check(
+          'developer',
+          'See `lib/permissions.ts hasPermission "aa"`.\n',
+          repeated
+        )[0].message,
+        /matches 2 times/
+      );
+    });
+  });
+
   test('a fragment elsewhere in the file but outside the symbol fails', () => {
     const [problem] = check(
       'developer',

@@ -19,7 +19,11 @@
   "exclude": [
     "apps/client/src/app/pages/portfolio/activities/import-activities-dialog"
   ],
-  "prompts": [".claude/commands/regen-docs.md", "docs/doc-rules.md"],
+  "prompts": [
+    ".claude/commands/regen-docs.md",
+    ".claude/commands/verify-docs.md",
+    "docs/doc-rules.md"
+  ],
   "recorded": {
     "promptHash": "59517fef1b834acf4d58607a2a114a8ec04c9f116992aa55221f742b9e12a731",
     "sourceHash": "bb8303f35c41485d615a31d02359a68b8d391875b1b93c7807a71e43759867e3",

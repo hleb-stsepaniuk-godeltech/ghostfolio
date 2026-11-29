@@ -22,7 +22,8 @@ jobs:
   # starts no workflow run.
   docs:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # A regen is two headless runs, write and verify, of up to 45 minutes each
+    timeout-minutes: 100
     env:
       BRANCH: ${{ github.head_ref }}
       GH_TOKEN: ${{ github.token }}

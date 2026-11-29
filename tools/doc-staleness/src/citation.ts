@@ -72,3 +72,20 @@ function stripWhitespace(text: string) {
 export function containsFragment(text: string, fragment: string) {
   return stripWhitespace(text).includes(stripWhitespace(fragment));
 }
+
+// Overlapping matches count, so "aa" is twice in "aaa"
+export function countFragment(text: string, fragment: string) {
+  const haystack = stripWhitespace(text);
+  const needle = stripWhitespace(fragment);
+  let count = 0;
+
+  for (
+    let at = haystack.indexOf(needle);
+    at !== -1;
+    at = haystack.indexOf(needle, at + 1)
+  ) {
+    count++;
+  }
+
+  return count;
+}

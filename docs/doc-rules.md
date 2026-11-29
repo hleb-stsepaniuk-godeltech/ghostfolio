@@ -18,6 +18,7 @@ A citation is one inline code span: file, symbol, quoted fragment.
   - Angular template: the value of a `formControlName`, or a method the template calls from an event binding, such as `onSubmit`. The span covers the element, the start tags of its ancestor elements, the control-flow blocks around it, and the whole label of its field. Quote an ancestor's `[class.d-none]` or a label's `@case` through the control inside it.
   - Prisma: an enum name.
 - The fragment is copied from the code inside that symbol. Whitespace differences are ignored. It runs to the last quote, so it may contain quotes.
+- The fragment matches exactly once in the symbol. `check` fails a fragment that matches twice, since it leaves open which line the claim rests on. Quote a longer fragment.
 - Quote the smallest fragment that shows the claim: the condition, the value, the call. A fragment that resolves but doesn't show the claim is a wrong citation.
   - Wrong: "Tags are optional" citing `tags "gf-tags-selector"`. It names the element and shows nothing about optional.
   - Right: "Tags are optional" citing the DTO member, `CreateOrderDto.tags "@IsOptional()"`. The member span holds its decorators.
@@ -35,6 +36,7 @@ A citation is one inline code span: file, symbol, quoted fragment.
 - A condition that calls a helper, such as `isWriteRestricted(user)`, includes every clause of the helper's body. Never describe a helper by its name.
 - When the same behaviour appears in two rows, both state the same conditions.
 - Before claiming a control is always in some state, such as always required, search for every place that changes it, such as each `.get('<name>')` call. The claim holds only if none of them changes it.
+- A subscription to a control's changes, such as `valueChanges`, runs on every path that fires it. That is the user's change, a `setValue` or `updateValueAndValidity` call when the screen opens, and a change of another control it reads that comes first. State its effect on each path, never only on the user's change.
 - Claim nothing the cited code does not show. When a behaviour depends on code outside the source set, say that it does and stop there.
 - Plain prose. No marketing, no hedging, no "simply" or "just".
 

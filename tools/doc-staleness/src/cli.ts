@@ -21,12 +21,12 @@ import {
 } from './git.ts';
 import { findManifests, saveManifest } from './manifest.ts';
 import {
-  assessRun,
   claudeArgs,
   claudeEnv,
   loadRegenConfig,
   parseClaudeOutput,
-  regenPlan
+  regenPlan,
+  runPasses
 } from './regen.ts';
 import { createFsRepo, REPO_ROOT } from './repo.ts';
 import {
@@ -49,7 +49,8 @@ const USAGE = `Usage: node tools/doc-staleness/src/cli.ts <command>
   sources <id>                    the source set with the hash mode of each entry
   plan <id>                       what regen must do, as JSON
   diff <id>                       the source-set diff an update run reads
-  regen <id>                      run /regen-docs headless, then check the docs
+  regen <id>                      run /regen-docs, then /verify-docs, headless,
+                                  then check the docs
   review-items <id> [--full]      what the reviewer must check, as JSON
   review <id> [--full] [--out <file>]
                                   run /review-docs headless, exit 1 when a
@@ -64,7 +65,8 @@ const USAGE = `Usage: node tools/doc-staleness/src/cli.ts <command>
 
 class UsageError extends Error {}
 
-// A scratch run takes about 10 minutes. A hung run must not block CI forever.
+// A scratch write pass takes about 10 minutes. A hung run must not block CI
+// forever. The limit is per run, and a regen is two runs.
 const CLAUDE_TIMEOUT_MS = 45 * 60 * 1000;
 
 function getManifest(id: string | undefined) {
@@ -255,8 +257,9 @@ function runHeadless(args: string[]): HeadlessRun {
     : { kind: 'no-json', stdout: run.stdout };
 }
 
-// Runs /regen-docs for a doc that is not fresh and reports what happened.
-// The docs are left as the run wrote them, also when it failed.
+// Runs the write pass and the verify pass for a doc that is not fresh, then
+// checks the docs, and reports what happened. The docs are left as the runs
+// wrote them, also when one failed.
 function runRegen(id: string): RegenReport {
   const { manifest } = getManifest(id);
   const { changed, mode, reason } = getPlan(id);
@@ -265,85 +268,63 @@ function runRegen(id: string): RegenReport {
     throw new Error(`${id} is fresh, there is nothing to regen`);
   }
 
-  const report: RegenReport = {
-    costUsd: null,
-    credential: null,
-    id,
-    mode,
-    ok: false,
-    problems: [],
-    summary: ''
-  };
-
   console.log(
     mode === 'scratch'
       ? `regen ${id} from scratch: ${reason}`
       : `update ${id}: ${changed!.length} changed source file(s)`
   );
 
+  const config = loadRegenConfig(REPO_ROOT);
   const docs = manifest.docs.map(({ path }) => path);
-  const readDocs = () => {
-    const repo = createFsRepo(REPO_ROOT);
+  const result = runPasses({
+    check: () => {
+      const checked = checkManifest(createFsRepo(REPO_ROOT), manifest, {
+        docsOnly: true
+      });
 
-    return Object.fromEntries(docs.map((path) => [path, repo.readFile(path)]));
-  };
-  const before = readDocs();
-  const run = runHeadless(
-    claudeArgs(loadRegenConfig(REPO_ROOT), manifest, process.env)
-  );
+      console.log(`${checked.ok ? 'checked' : 'FAIL   '} ${id}`);
+      printProblems(checked);
 
-  if (run.kind === 'no-credential') {
-    return { ...report, credential: 'missing', problems: [run.message] };
-  }
-
-  if (run.kind === 'no-json') {
-    return {
-      ...report,
-      problems: [`claude printed no JSON result:\n${run.stdout}`]
-    };
-  }
-
-  const { output } = run;
-
-  report.summary = output.result ?? '';
-  report.costUsd = output.total_cost_usd ?? null;
-  report.credential = credentialProblem(output);
-  console.log(report.summary);
-  console.log(`cost: ${report.costUsd ?? 'unknown'} USD`);
-
-  if (report.credential) {
-    return { ...report, problems: [`credential rejected: ${report.summary}`] };
-  }
-
-  const { problems, warnings } = assessRun({
-    after: readDocs(),
-    before,
+      return {
+        ok: checked.ok,
+        problems: checked.problems.map(formatProblem)
+      };
+    },
     docs,
-    is_error: !!output.is_error,
     mode,
-    permissionDenials: output.permission_denials ?? [],
-    status: run.status
+    readDocs: () => {
+      const repo = createFsRepo(REPO_ROOT);
+
+      return Object.fromEntries(
+        docs.map((path) => [path, repo.readFile(path)])
+      );
+    },
+    run: (pass) => {
+      console.log(`${pass} pass`);
+
+      const run = runHeadless(claudeArgs(config, manifest, process.env, pass));
+
+      if (run.kind === 'ok') {
+        console.log(run.output.result ?? '');
+        console.log(`cost: ${run.output.total_cost_usd ?? 'unknown'} USD`);
+      }
+
+      return run;
+    }
   });
 
-  for (const warning of warnings) {
+  for (const warning of result.warnings) {
     console.error(`warning: ${warning}`);
   }
 
-  if (problems.length > 0) {
-    return { ...report, problems };
-  }
-
-  const result = checkManifest(createFsRepo(REPO_ROOT), manifest, {
-    docsOnly: true
-  });
-
-  console.log(`${result.ok ? 'checked' : 'FAIL   '} ${id}`);
-  printProblems(result);
-
   return {
-    ...report,
+    costUsd: result.costUsd,
+    credential: result.credential,
+    id,
+    mode,
     ok: result.ok,
-    problems: result.problems.map(formatProblem)
+    problems: result.problems,
+    summary: result.summary
   };
 }
 
