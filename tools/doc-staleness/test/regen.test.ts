@@ -11,9 +11,11 @@ import {
 } from '../src/regen.ts';
 import { edit, makeManifest, makeRepo } from './fixture.ts';
 
+const noChanges = () => [];
+
 describe('regenPlan', () => {
   test('writes from scratch when never recorded', () => {
-    const plan = regenPlan(makeRepo(), makeManifest());
+    const plan = regenPlan(makeRepo(), makeManifest(), noChanges);
 
     assert.equal(plan.mode, 'scratch');
     assert.equal(plan.reason, 'never recorded');
@@ -24,7 +26,8 @@ describe('regenPlan', () => {
     const manifest = recordState(makeRepo(), makeManifest(), 'abc123');
     const plan = regenPlan(
       makeRepo({ 'prompts/rules.md': 'new rules' }),
-      manifest
+      manifest,
+      noChanges
     );
 
     assert.equal(plan.mode, 'scratch');
@@ -38,7 +41,8 @@ describe('regenPlan', () => {
         ...edit('lib/services/data.service.ts', 'return id;', 'return 1;'),
         'prompts/rules.md': 'new rules'
       }),
-      manifest
+      manifest,
+      noChanges
     );
 
     assert.equal(plan.mode, 'scratch');
@@ -48,7 +52,8 @@ describe('regenPlan', () => {
     const manifest = recordState(makeRepo(), makeManifest(), 'abc123');
     const plan = regenPlan(
       makeRepo(edit('lib/services/data.service.ts', 'return id;', 'return 1;')),
-      manifest
+      manifest,
+      noChanges
     );
 
     assert.equal(plan.mode, 'update');
@@ -57,15 +62,99 @@ describe('regenPlan', () => {
 
   test('has nothing to do when fresh', () => {
     const repo = makeRepo();
-    const plan = regenPlan(repo, recordState(repo, makeManifest(), 'abc123'));
+    const plan = regenPlan(
+      repo,
+      recordState(repo, makeManifest(), 'abc123'),
+      noChanges
+    );
 
     assert.equal(plan.mode, 'fresh');
+  });
+
+  test('never asks git outside update mode', () => {
+    const repo = makeRepo();
+    const fail = () => {
+      throw new Error('listed changes');
+    };
+
+    assert.equal(regenPlan(repo, makeManifest(), fail).changed, null);
+    assert.equal(
+      regenPlan(repo, recordState(repo, makeManifest(), 'abc123'), fail)
+        .changed,
+      null
+    );
+  });
+
+  test('falls back to scratch when a doc is missing', () => {
+    const manifest = recordState(makeRepo(), makeManifest(), 'abc123');
+    const plan = regenPlan(
+      makeRepo({
+        ...edit('lib/services/data.service.ts', 'return id;', 'return 1;'),
+        'docs/feature/developer.md': null
+      }),
+      manifest,
+      noChanges
+    );
+
+    assert.equal(plan.mode, 'scratch');
+    assert.equal(plan.reason, 'docs/feature/developer.md is missing');
+  });
+
+  describe('changed files', () => {
+    const manifest = recordState(makeRepo(), makeManifest(), 'abc123');
+    const repo = makeRepo(
+      edit('lib/services/data.service.ts', 'return id;', 'return 1;')
+    );
+
+    test('lists the changes since the verified commit in the source set', () => {
+      let asked: string | undefined;
+      const plan = regenPlan(repo, manifest, (since) => {
+        asked = since;
+
+        return [
+          { file: 'lib/services/data.service.ts', status: 'modified' },
+          { file: 'app/feature/dialog/dialog.html', status: 'added' }
+        ];
+      });
+
+      assert.equal(asked, 'abc123');
+      assert.deepEqual(plan.changed, [
+        { file: 'app/feature/dialog/dialog.html', status: 'added' },
+        { file: 'lib/services/data.service.ts', status: 'modified' }
+      ]);
+    });
+
+    test('drops files outside the source set', () => {
+      const plan = regenPlan(repo, manifest, () => [
+        { file: 'README.md', status: 'modified' },
+        { file: 'lib/services/admin.service.ts', status: 'modified' },
+        { file: 'app/feature/import-dialog/import.ts', status: 'modified' },
+        { file: 'docs/feature/analyst.md', status: 'modified' }
+      ]);
+
+      assert.deepEqual(plan.changed, []);
+    });
+
+    test('keeps a deleted file under the root or an include', () => {
+      const plan = regenPlan(repo, manifest, () => [
+        { file: 'app/feature/old.component.ts', status: 'deleted' },
+        { file: 'app/feature/routes.ts', status: 'deleted' },
+        { file: 'app/feature/import-dialog/old.ts', status: 'deleted' },
+        { file: 'lib/services/old.service.ts', status: 'deleted' }
+      ]);
+
+      assert.deepEqual(plan.changed, [
+        { file: 'app/feature/old.component.ts', status: 'deleted' },
+        { file: 'app/feature/routes.ts', status: 'deleted' }
+      ]);
+    });
   });
 
   test('lists the docs and the source set', () => {
     const plan = regenPlan(
       makeRepo({ 'docs/feature/developer.md': null }),
-      makeManifest()
+      makeManifest(),
+      noChanges
     );
 
     assert.deepEqual(plan.docs, [
@@ -189,7 +278,7 @@ describe('claudeEnv', () => {
 
 describe('assessRun', () => {
   const docs = ['docs/a.md', 'docs/b.md'];
-  const ok = { is_error: false, status: 0 };
+  const ok = { is_error: false, mode: 'scratch' as const, status: 0 };
 
   test('passes when the run rewrote every doc', () => {
     assert.deepEqual(
@@ -250,6 +339,7 @@ describe('assessRun', () => {
         before: {},
         docs,
         is_error: true,
+        mode: 'scratch',
         permissionDenials: [],
         status: 0
       }),
@@ -258,5 +348,87 @@ describe('assessRun', () => {
         warnings: []
       }
     );
+  });
+
+  describe('update mode', () => {
+    const update = { ...ok, docs, mode: 'update' as const };
+    const table = (...ids: string[]) =>
+      `| ID | Rule | Source |\n| --- | --- | --- |\n${ids
+        .map((id) => `| ${id} | Text. | \`x\` |`)
+        .join('\n')}\n`;
+
+    test('passes when a diff touched no row', () => {
+      const same = { 'docs/a.md': 'a', 'docs/b.md': 'b' };
+
+      assert.deepEqual(
+        assessRun({
+          ...update,
+          after: same,
+          before: same,
+          permissionDenials: []
+        }),
+        { problems: [], warnings: [] }
+      );
+    });
+
+    test('passes when rows are added or retired', () => {
+      assert.deepEqual(
+        assessRun({
+          ...update,
+          after: {
+            'docs/a.md': `${table('ACT-01', 'ACT-03')}| ACT-02 | Retired: gone. | |\n`,
+            'docs/b.md': 'b'
+          },
+          before: { 'docs/a.md': table('ACT-01', 'ACT-02'), 'docs/b.md': 'b' },
+          permissionDenials: []
+        }),
+        { problems: [], warnings: [] }
+      );
+    });
+
+    test('fails when an ID is used twice', () => {
+      assert.deepEqual(
+        assessRun({
+          ...update,
+          after: {
+            'docs/a.md': `${table('ACT-01')}| ACT-01 | Retired: gone. | |\n`,
+            'docs/b.md': 'b'
+          },
+          before: { 'docs/a.md': table('ACT-01'), 'docs/b.md': 'b' },
+          permissionDenials: []
+        }),
+        { problems: ['docs/a.md reuses row IDs: ACT-01'], warnings: [] }
+      );
+    });
+
+    test('fails when a row ID disappeared', () => {
+      assert.deepEqual(
+        assessRun({
+          ...update,
+          after: { 'docs/a.md': table('ACT-01'), 'docs/b.md': 'b' },
+          before: {
+            'docs/a.md': table('ACT-01', 'ACT-02', 'Q-01'),
+            'docs/b.md': 'b'
+          },
+          permissionDenials: []
+        }),
+        {
+          problems: ['docs/a.md lost row IDs: ACT-02, Q-01'],
+          warnings: []
+        }
+      );
+    });
+
+    test('fails when a doc was deleted', () => {
+      assert.deepEqual(
+        assessRun({
+          ...update,
+          after: { 'docs/a.md': 'a', 'docs/b.md': undefined },
+          before: { 'docs/a.md': 'a', 'docs/b.md': 'b' },
+          permissionDenials: []
+        }),
+        { problems: ['docs/b.md was deleted'], warnings: [] }
+      );
+    });
   });
 });

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { checkManifest, recordState, type CheckResult } from './check.ts';
-import { changedFiles, headCommit } from './git.ts';
+import { changedFiles, changesSince, headCommit, sourceDiff } from './git.ts';
 import { findManifests, saveManifest } from './manifest.ts';
 import {
   assessRun,
@@ -25,6 +25,7 @@ const USAGE = `Usage: node tools/doc-staleness/src/cli.ts <command>
   changed <id> [--since <sha>]    source files changed since the verified commit
   sources <id>                    the source set with the hash mode of each entry
   plan <id>                       what regen must do, as JSON
+  diff <id>                       the source-set diff an update run reads
   regen <id>                      run /regen-docs headless, then check the docs`;
 
 class UsageError extends Error {}
@@ -93,12 +94,41 @@ function printProblems(result: CheckResult) {
   }
 }
 
-function plan([id]: string[]) {
+function getPlan(id: string | undefined) {
   const { manifest } = getManifest(id);
 
-  console.log(
-    JSON.stringify(regenPlan(createFsRepo(REPO_ROOT), manifest), null, 2)
+  return regenPlan(createFsRepo(REPO_ROOT), manifest, (since) =>
+    changesSince(REPO_ROOT, since)
   );
+}
+
+function plan([id]: string[]) {
+  console.log(JSON.stringify(getPlan(id), null, 2));
+
+  return 0;
+}
+
+function diff([id]: string[]) {
+  const { changed, mode, since } = getPlan(id);
+
+  if (mode !== 'update') {
+    throw new Error(`${id} is in ${mode} mode, there is no diff to read`);
+  }
+
+  const output = sourceDiff(
+    REPO_ROOT,
+    since!,
+    changed!.map(({ file }) => file)
+  );
+
+  console.log(output);
+
+  // git diff skips untracked files, so an added file without a header is one
+  for (const { file, status } of changed!) {
+    if (status === 'added' && !output.includes(`diff --git a/${file} `)) {
+      console.log(`untracked new file, read it whole: ${file}`);
+    }
+  }
 
   return 0;
 }
@@ -107,7 +137,7 @@ function plan([id]: string[]) {
 // the result passes. A fresh doc never starts a run, so it costs nothing.
 function regen([id]: string[]) {
   const { manifest } = getManifest(id);
-  const { mode, reason } = regenPlan(createFsRepo(REPO_ROOT), manifest);
+  const { changed, mode, reason } = getPlan(id);
 
   if (mode === 'fresh') {
     console.log(`fresh ${id}, nothing to regen`);
@@ -115,15 +145,11 @@ function regen([id]: string[]) {
     return 0;
   }
 
-  if (mode === 'update') {
-    console.error(
-      `${id}: ${reason}, update mode is not implemented yet (#5 part 2)`
-    );
-
-    return 2;
-  }
-
-  console.log(`regen ${id} from scratch: ${reason}`);
+  console.log(
+    mode === 'scratch'
+      ? `regen ${id} from scratch: ${reason}`
+      : `update ${id}: ${changed!.length} changed source file(s)`
+  );
 
   const docs = manifest.docs.map(({ path }) => path);
   const readDocs = () => {
@@ -179,6 +205,7 @@ function regen([id]: string[]) {
     before,
     docs,
     is_error: !!output.is_error,
+    mode,
     permissionDenials: output.permission_denials ?? [],
     status: run.status
   });
@@ -258,6 +285,7 @@ function sources([id]: string[]) {
 const commands: Record<string, (args: string[]) => number> = {
   changed,
   check,
+  diff,
   plan,
   record,
   regen,
