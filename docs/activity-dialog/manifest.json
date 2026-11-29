@@ -1,0 +1,28 @@
+{
+  "id": "activity-dialog",
+  "title": "Create or update activity dialog",
+  "root": "apps/client/src/app/pages/portfolio/activities",
+  "entry": "apps/client/src/app/pages/portfolio/activities/activity-dialog-host/activity-dialog-host.component.ts",
+  "docs": [
+    {
+      "owner": "analyst",
+      "path": "docs/activity-dialog/analyst.md"
+    },
+    {
+      "owner": "developer",
+      "path": "docs/activity-dialog/developer.md"
+    }
+  ],
+  "include": [
+    "apps/client/src/app/pages/portfolio/activities/activities-page.routes.ts"
+  ],
+  "exclude": [
+    "apps/client/src/app/pages/portfolio/activities/import-activities-dialog"
+  ],
+  "prompts": [".claude/commands/regen-docs.md", "docs/doc-rules.md"],
+  "recorded": {
+    "promptHash": null,
+    "sourceHash": null,
+    "verifiedCommit": null
+  }
+}

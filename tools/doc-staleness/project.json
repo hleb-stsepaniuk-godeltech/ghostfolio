@@ -1,0 +1,21 @@
+{
+  "name": "doc-staleness",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "tools/doc-staleness/src",
+  "projectType": "library",
+  "targets": {
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node --test tools/doc-staleness/test/*.test.ts"
+      }
+    },
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "tsc -p tools/doc-staleness/tsconfig.json"
+      }
+    }
+  },
+  "tags": []
+}
