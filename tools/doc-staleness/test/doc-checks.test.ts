@@ -67,6 +67,108 @@ describe('citations', () => {
     });
   });
 
+  describe('a fragment that matches more than once', () => {
+    const twice = edit(
+      'lib/permissions.ts',
+      '  return true;',
+      '  if (isAdmin()) {\n    return true;\n  }\n\n  return true;'
+    );
+
+    test('fails and asks for a longer fragment', () => {
+      assert.deepEqual(
+        check(
+          'developer',
+          'Text.\n\nSee `lib/permissions.ts hasPermission "return true;"`.\n',
+          twice
+        ),
+        [
+          {
+            doc: DEVELOPER,
+            kind: 'citation',
+            line: 3,
+            message:
+              'fragment "return true;" matches 2 times in hasPermission (lib/permissions.ts), quote a longer fragment'
+          }
+        ]
+      );
+    });
+
+    test('passes once it is long enough to match once', () => {
+      assert.deepEqual(
+        check(
+          'developer',
+          'See `lib/permissions.ts hasPermission "}  return true;"`.\n',
+          twice
+        ),
+        []
+      );
+    });
+
+    test('an element inside its label counts once', () => {
+      const labelled = edit(
+        'app/feature/dialog/dialog.html',
+        '<input formControlName="comment" />',
+        '<label>Note <input formControlName="comment" /></label>'
+      );
+
+      assert.deepEqual(
+        check(
+          'developer',
+          'See `app/feature/dialog/dialog.html comment "formControlName="comment""`.\n',
+          labelled
+        ),
+        []
+      );
+    });
+
+    describe('a locator with several elements', () => {
+      const twoCancels = edit(
+        'app/feature/dialog/dialog.html',
+        '<button type="button" (click)="cancel()">Cancel</button>',
+        '<button type="button" (click)="cancel()">Cancel</button>\n  <a (click)="cancel()">Back</a>'
+      );
+
+      test('counts an ancestor they share once', () => {
+        assert.deepEqual(
+          check(
+            'developer',
+            'See `app/feature/dialog/dialog.html cancel "<form [formGroup]="form""`.\n',
+            twoCancels
+          ),
+          []
+        );
+      });
+
+      test('counts a fragment in each element', () => {
+        assert.match(
+          check(
+            'developer',
+            'See `app/feature/dialog/dialog.html cancel "(click)="cancel()""`.\n',
+            twoCancels
+          )[0].message,
+          /matches 2 times/
+        );
+      });
+    });
+
+    test('counts matches that overlap', () => {
+      const repeated = edit(
+        'lib/permissions.ts',
+        'return true;',
+        'return "aaa";'
+      );
+
+      assert.match(
+        check(
+          'developer',
+          'See `lib/permissions.ts hasPermission "aa"`.\n',
+          repeated
+        )[0].message,
+        /matches 2 times/
+      );
+    });
+  });
+
   test('a fragment elsewhere in the file but outside the symbol fails', () => {
     const [problem] = check(
       'developer',
@@ -267,6 +369,66 @@ describe('analyst doc', () => {
 
   test('the developer doc may use code spans anywhere', () => {
     assert.deepEqual(check('developer', 'Uses `onSubmit`.\n'), []);
+  });
+});
+
+describe('Flow section', () => {
+  const flow = (...lines: string[]) =>
+    ['# Feature', '', '## Flow', '', ...lines, '', '## Rules', ''].join('\n');
+
+  test('passes when every step and branch names its rows', () => {
+    assert.deepEqual(
+      check(
+        'analyst',
+        flow(
+          '1. The user opens it. [ACT-01]',
+          '2. The dialog opens',
+          '   with a wrapped line. [ACT-02, Q-01]',
+          '',
+          '**1a. The user clones.** It loads. [ACT-03] Continues at step 2.'
+        )
+      ),
+      []
+    );
+  });
+
+  test('fails a step or branch without a row reference', () => {
+    assert.deepEqual(
+      check(
+        'analyst',
+        flow(
+          '1. The user opens it. [ACT-01]',
+          '2. The dialog opens.',
+          '',
+          '**1a. The user clones.** Continues at step 2.',
+          '',
+          'A plain paragraph needs none.'
+        )
+      ).map(({ kind, line, message }) => ({ kind, line, message })),
+      [
+        {
+          kind: 'format',
+          line: 6,
+          message: 'flow step names no rows, end it with [ID, ...]'
+        },
+        {
+          kind: 'format',
+          line: 8,
+          message: 'flow branch names no rows, end it with [ID, ...]'
+        }
+      ]
+    );
+  });
+
+  test('a branch reference alone does not count as a row', () => {
+    assert.equal(
+      check('analyst', flow('1. As in [9a]. Continues at step 2.')).length,
+      1
+    );
+  });
+
+  test('the developer doc is not checked', () => {
+    assert.deepEqual(check('developer', flow('1. The host loads.')), []);
   });
 });
 

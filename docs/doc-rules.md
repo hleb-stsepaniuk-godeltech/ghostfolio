@@ -18,12 +18,14 @@ A citation is one inline code span: file, symbol, quoted fragment.
   - Angular template: the value of a `formControlName`, or a method the template calls from an event binding, such as `onSubmit`. The span covers the element, the start tags of its ancestor elements, the control-flow blocks around it, and the whole label of its field. Quote an ancestor's `[class.d-none]` or a label's `@case` through the control inside it.
   - Prisma: an enum name.
 - The fragment is copied from the code inside that symbol. Whitespace differences are ignored. It runs to the last quote, so it may contain quotes.
+- The fragment matches exactly once in the symbol. `check` fails a fragment that matches twice, since it leaves open which line the claim rests on. Quote a longer fragment.
 - Quote the smallest fragment that shows the claim: the condition, the value, the call. A fragment that resolves but doesn't show the claim is a wrong citation.
   - Wrong: "Tags are optional" citing `tags "gf-tags-selector"`. It names the element and shows nothing about optional.
   - Right: "Tags are optional" citing the DTO member, `CreateOrderDto.tags "@IsOptional()"`. The member span holds its decorators.
   - If no fragment shows the claim, drop the claim.
 - Inside a table cell, escape every `|` in a fragment as `\|`.
-- A claim that needs two pieces of code gets two citations.
+- A claim that needs two pieces of code gets two citations. Each type, mode and value a row names counts as its own piece. Quantity set to 1 for Interest, Liability and Valuable cites each `setValue(1)` that sets it.
+- A comment is not code. A claim only a comment states, such as what a call reloads, is not made.
 
 ## Writing
 
@@ -35,6 +37,7 @@ A citation is one inline code span: file, symbol, quoted fragment.
 - A condition that calls a helper, such as `isWriteRestricted(user)`, includes every clause of the helper's body. Never describe a helper by its name.
 - When the same behaviour appears in two rows, both state the same conditions.
 - Before claiming a control is always in some state, such as always required, search for every place that changes it, such as each `.get('<name>')` call. The claim holds only if none of them changes it.
+- A subscription to a control's changes, such as `valueChanges`, runs on every path that fires it. That is the user's change, a `setValue` or `updateValueAndValidity` call when the screen opens, and a change of another control it reads that comes first. State its effect on each path, never only on the user's change.
 - Claim nothing the cited code does not show. When a behaviour depends on code outside the source set, say that it does and stop there.
 - Plain prose. No marketing, no hedging, no "simply" or "just".
 
@@ -55,7 +58,8 @@ Sections, in this order:
 ### Flow
 
 - One numbered main path, the most common way through the screen. Each step is one user action or one visible system response.
-- Each step names the rows that back it in brackets at the end: `[ACT-02, ACT-05]`. A step claims nothing beyond those rows. Add a row before a step claims something new.
+- Each step and branch names the rows that back it in brackets at the end: `[ACT-02, ACT-05]`. `check` fails one that names none. A step claims nothing beyond those rows. Add a row before a step claims something new.
+- A step that says "as for Buy" or "the fields match Interest" names the rows of every field it means.
 - Every exit in the code gets a branch: each permission, scope or missing-data check that sends the user away, per mode.
 - Branches come after the main path. Each has a label `**<step><letter>. <condition>.**`, such as `**9a. The user picks Valuable.**`. The step number is the main-flow step where the branch leaves.
 - A branch lists what happens differently, with its own bracketed rows, and ends with exactly one of these phrases:
@@ -95,7 +99,7 @@ For the developer changing this code. Code spans are fine anywhere. A code span 
 
 Sections, in this order:
 
-1. **Map.** Table `| File | Role | Source |`: each file of the source set that holds feature logic, and what it decides.
+1. **Map.** Table `| File | Role | Source |`: each file of the source set that holds feature logic, and what it decides. Each job a role names gets its own citation that shows it. Name fewer jobs rather than cite one line for four.
 2. **Lifecycle flow.** Numbered steps from the route to the request: what opens the dialog, what it gets, how the form is built, what happens on submit and on close. Each step cites its code.
 3. **Invariants and gotchas.** Table `| ID | Gotcha | Source |`, IDs `DEV-NN`. Things that break when someone changes the code without knowing them: ordering, timing, values sent only in one mode, hidden controls that still validate. A method that several handlers call, such as a sync method, gets a row that names every caller.
 4. **Adding an activity type.** Every place a new type must be added, as a numbered list with a citation per place. Find them by searching the source set for every quoted literal of an existing type, such as `'VALUABLE'` and `'LIABILITY'`. Each hit is a place, or the list says why not.

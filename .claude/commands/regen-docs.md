@@ -3,7 +3,7 @@ description: Write or update a feature's docs from its code, then check them
 argument-hint: <doc id>
 ---
 
-Regenerate the docs of the feature with id `$ARGUMENTS`. The same command runs locally and in CI, headless, so never ask a question. Decide, and note the decision in the change summary.
+Regenerate the docs of the feature with id `$ARGUMENTS`. The same command runs locally and in CI, headless, so never ask a question. This is the write pass. The script then starts `/verify-docs` as a separate run, which checks the content against the code. Decide, and note the decision in the change summary.
 
 ## 1. Plan
 
@@ -48,17 +48,7 @@ Before writing a field matrix cell, find three things in the code: the starting 
 
 Write only the doc paths in the plan. Never edit code, the manifest or the rules, and never run `record`.
 
-## 4. Verify
-
-`check` only proves that citations resolve. Before running it, verify the content yourself, row by row. In update mode, verify the rows you changed and the rows that describe the same behaviour:
-
-1. Re-read the code each citation points at, in full, including any helper it calls. List every clause of every condition. Fix the row until it names each one.
-2. Compare rows that describe the same behaviour, such as a rule and a footnote, or an analyst rule and a gotcha. Make their conditions match.
-3. For each flow step and branch, check that every claim is in a named row.
-4. Check that every exit in the host and the dialog has a branch, for every mode.
-5. Search the source set for each type literal and compare the hits with "Adding an activity type".
-
-## 5. Check
+## 4. Check
 
 Run `node tools/doc-staleness/src/cli.ts check --docs-only $ARGUMENTS`. It prints every broken citation, long sentence and format problem with its line. Fix them and run it again, at most 3 runs in all.
 
@@ -66,7 +56,7 @@ Fix a broken citation by finding the fragment the code actually has, or by citin
 
 In update mode, fix every check problem, also in a row the diff did not touch: the run fails while any is left. Most come from the diff, such as a renamed symbol. Name in Notes each row you fixed that the diff did not touch, and why.
 
-## 6. Change summary
+## 5. Change summary
 
 Your final message is the change summary. It becomes the PR comment, so it contains nothing else:
 

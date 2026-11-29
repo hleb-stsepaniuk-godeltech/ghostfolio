@@ -1,5 +1,5 @@
 import type { Problem } from './check.ts';
-import { containsFragment, parseCitation, type Citation } from './citation.ts';
+import { countFragment, parseCitation, type Citation } from './citation.ts';
 import type { DocOwner } from './manifest.ts';
 import {
   findCodeSpans,
@@ -103,12 +103,71 @@ export function checkDoc(
     }
   }
 
+  if (doc.owner === 'analyst') {
+    for (const { kind, line } of unbackedFlowBlocks(markdown)) {
+      report(
+        'format',
+        line,
+        `flow ${kind} names no rows, end it with [ID, ...]`
+      );
+    }
+  }
+
   return problems.sort((a, b) => a.line! - b.line!);
 }
 
+const FLOW_STEP = /^\d+\.\s/;
+const FLOW_BRANCH = /^\*\*\d+[a-z]\.\s/;
+const ROW_ID_REFERENCE = /\[[^\]]*\b[A-Z]+-\d+\b[^\]]*\]/;
+
+// Each main-flow step and branch of the analyst Flow section names the rows
+// that back it. A branch reference such as [9a] is not a row.
+function unbackedFlowBlocks(markdown: string) {
+  const lines = markdown.split('\n');
+  const start = lines.findIndex((line) => /^##\s+Flow\s*$/.test(line));
+
+  if (start === -1) {
+    return [];
+  }
+
+  const blocks: { kind: 'branch' | 'step'; line: number; text: string }[] = [];
+
+  for (let i = start + 1; i < lines.length && !/^##?\s/.test(lines[i]); i++) {
+    const line = lines[i];
+    const kind = FLOW_STEP.test(line)
+      ? 'step'
+      : FLOW_BRANCH.test(line)
+        ? 'branch'
+        : undefined;
+    const last = blocks.at(-1);
+
+    if (kind) {
+      blocks.push({ kind, line: i + 1, text: line });
+    } else if (last && line.trim() !== '' && lines[i - 1].trim() !== '') {
+      last.text += `\n${line}`;
+    }
+  }
+
+  return blocks.filter(({ text }) => !ROW_ID_REFERENCE.test(text));
+}
+
+// A template element inside its label is also in the label's piece, so a
+// piece contained in another one of the same span is not counted again
+function distinctPieces(pieces: string[]) {
+  return pieces.filter(
+    (piece, i) =>
+      !pieces.some(
+        (other, j) =>
+          j !== i && other.includes(piece) && (other !== piece || j < i)
+      )
+  );
+}
+
 // Returns why the citation is broken, or undefined when the fragment is
-// inside the resolved span. Whether it supports the claim is the reviewer's
-// call, not this script's.
+// inside the resolved span exactly once. A fragment that matches twice
+// leaves open which line the claim rests on, and the fix is a longer
+// fragment. Whether it supports the claim is the reviewer's call, not this
+// script's.
 function verifyCitation(resolver: CitationResolver, citation: Citation) {
   let spans: string[][];
 
@@ -118,13 +177,33 @@ function verifyCitation(resolver: CitationResolver, citation: Citation) {
     return (error as Error).message;
   }
 
-  const found = spans.some((pieces) =>
-    pieces.some((piece) => containsFragment(piece, citation.fragment))
-  );
+  // Elements that share an ancestor each carry its start tag, which is one
+  // place in the source. The first piece of a span is the element itself.
+  const counted = new Set<string>();
+  let matches = 0;
 
-  return found
-    ? undefined
-    : `fragment "${citation.fragment}" not found in ${citation.locator} (${citation.file})`;
+  for (const pieces of spans) {
+    for (const piece of distinctPieces(pieces)) {
+      if (piece !== pieces[0]) {
+        if (counted.has(piece)) {
+          continue;
+        }
+
+        counted.add(piece);
+      }
+
+      matches += countFragment(piece, citation.fragment);
+    }
+  }
+  const where = `${citation.locator} (${citation.file})`;
+
+  if (matches === 0) {
+    return `fragment "${citation.fragment}" not found in ${where}`;
+  }
+
+  return matches > 1
+    ? `fragment "${citation.fragment}" matches ${matches} times in ${where}, quote a longer fragment`
+    : undefined;
 }
 
 // Citations and bracketed row references don't count, any other code span is

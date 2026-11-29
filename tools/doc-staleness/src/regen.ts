@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { getStaleness } from './check.ts';
+import { credentialProblem } from './ci.ts';
 import type { FileChange } from './git.ts';
 import { isInside, type DocOwner, type Manifest } from './manifest.ts';
 import { parseMarkdown } from './markdown.ts';
@@ -117,21 +118,32 @@ export function loadRegenConfig(repoRoot: string): RegenConfig {
   return JSON.parse(readFileSync(join(repoRoot, REGEN_CONFIG_PATH), 'utf8'));
 }
 
-// The run may read anything but write only the docs of this manifest
+// A regen is two headless runs: the write pass writes the docs, then the
+// verify pass checks them against the code and fixes them. The script starts
+// the second run, so the model cannot skip it.
+export type Pass = 'verify' | 'write';
+
+const PASS_COMMANDS: Record<Pass, string> = {
+  verify: '/verify-docs',
+  write: '/regen-docs'
+};
+
+// The run may read anything but write only the docs of this manifest. The
+// verify pass edits what the write pass wrote, it never writes a doc whole.
 export function claudeArgs(
   config: RegenConfig,
   manifest: Manifest,
-  env: Record<string, string | undefined>
+  env: Record<string, string | undefined>,
+  pass: Pass = 'write'
 ) {
   const model = env[config.modelEnv]?.trim() || config.model;
-  const docTools = manifest.docs.flatMap(({ path }) => [
-    `Edit(${path})`,
-    `Write(${path})`
-  ]);
+  const docTools = manifest.docs.flatMap(({ path }) =>
+    pass === 'write' ? [`Edit(${path})`, `Write(${path})`] : [`Edit(${path})`]
+  );
 
   return [
     '-p',
-    `/regen-docs ${manifest.id}`,
+    `${PASS_COMMANDS[pass]} ${manifest.id}`,
     '--model',
     model,
     '--output-format',
@@ -309,4 +321,132 @@ export function assessRun(outcome: RunOutcome) {
   }
 
   return { problems, warnings };
+}
+
+// What a pass reports, a subset of the result object of claude -p
+export interface PassOutput {
+  api_error_status?: number;
+  api_error_type?: string;
+  is_error?: boolean;
+  permission_denials?: { tool_name?: string }[];
+  result?: string;
+  total_cost_usd?: number;
+}
+
+export type PassRun =
+  | { kind: 'no-credential'; message: string }
+  | { kind: 'no-json'; stdout: string }
+  | { kind: 'ok'; output: PassOutput; status: number | null };
+
+export interface PassesDeps {
+  // check --docs-only, problems already formatted
+  check: () => { ok: boolean; problems: string[] };
+  // Removes the docs from the working tree. They stay in git.
+  clearDocs: () => void;
+  docs: string[];
+  mode: 'scratch' | 'update';
+  readDocs: () => Record<string, string | undefined>;
+  run: (pass: Pass) => PassRun;
+}
+
+export interface PassesReport {
+  // The sum over the passes that ran, null when one of them reported none
+  costUsd: number | null;
+  credential: 'missing' | 'rejected' | null;
+  ok: boolean;
+  problems: string[];
+  // The write pass's change summary, then the verify pass's under ## Verify
+  summary: string;
+  warnings: string[];
+}
+
+// Runs the write pass, then the verify pass, then check. In scratch mode the
+// docs are deleted first, so the write pass cannot keep their old text and a
+// doc it doesn't write fails as not written. A pass that fails
+// stops the regen, and the docs stay as it left them. The verify pass is
+// judged like an update against what the write pass wrote: it may leave a
+// doc as it is, but never delete one or drop a row ID.
+export function runPasses(deps: PassesDeps): PassesReport {
+  const report: PassesReport = {
+    costUsd: null,
+    credential: null,
+    ok: false,
+    problems: [],
+    summary: '',
+    warnings: []
+  };
+  const costs: (number | null)[] = [];
+  const summaries: string[] = [];
+  const finish = (problems: string[]) => {
+    report.costUsd = costs.some((cost) => cost === null)
+      ? null
+      : costs.reduce<number>((sum, cost) => sum + cost!, 0);
+    report.summary = summaries.join('\n\n## Verify\n');
+    report.problems = problems;
+
+    return report;
+  };
+
+  if (deps.mode === 'scratch') {
+    deps.clearDocs();
+  }
+
+  for (const pass of ['write', 'verify'] as const) {
+    const prefix = pass === 'write' ? '' : 'verify pass: ';
+    const before = deps.readDocs();
+    let run: PassRun;
+
+    // A crash, such as a timeout, keeps what the earlier passes reported
+    try {
+      run = deps.run(pass);
+    } catch (error) {
+      costs.push(null);
+
+      return finish([`${prefix}${(error as Error).message}`]);
+    }
+
+    if (run.kind === 'no-credential') {
+      report.credential = 'missing';
+
+      return finish([run.message]);
+    }
+
+    if (run.kind === 'no-json') {
+      costs.push(null);
+
+      return finish([`${prefix}claude printed no JSON result:\n${run.stdout}`]);
+    }
+
+    const { output } = run;
+
+    costs.push(output.total_cost_usd ?? null);
+    summaries.push(output.result ?? '');
+    report.credential = credentialProblem(output);
+
+    if (report.credential) {
+      return finish([`credential rejected: ${output.result ?? ''}`]);
+    }
+
+    const { problems, warnings } = assessRun({
+      after: deps.readDocs(),
+      before,
+      docs: deps.docs,
+      is_error: !!output.is_error,
+      mode: pass === 'write' ? deps.mode : 'update',
+      permissionDenials: output.permission_denials ?? [],
+      status: run.status
+    });
+
+    report.warnings.push(...warnings.map((warning) => prefix + warning));
+
+    if (problems.length > 0) {
+      return finish(problems.map((problem) => prefix + problem));
+    }
+  }
+
+  const result = deps.check();
+
+  report.ok = result.ok;
+
+  return finish(result.problems);
 }
