@@ -16,7 +16,8 @@ A citation is a link to the symbol that decides the claim. The link text is the 
 
 It renders as `ngOnInit`, linked to the file.
 
-- Define each label once, at the end of the doc, one per line: `[label]: <path>`. The path is relative to the doc and ends in `.ts`, `.html` or `.prisma`. `check` fails a label that is undefined, defined twice or never used.
+- Define each label once, at the end of the doc, one per line, after a blank line: `[host]: ../../apps/.../host.component.ts`. Without the blank line the definitions render as text. The path is relative to the doc and ends in `.ts`, `.html` or `.prisma`. `check` fails a label that is undefined, defined twice or never used.
+- The link text is the bare symbol, never a code span. Put a space between a row reference and a citation: `[DEV-01] [ngOnInit][host]`.
 - Labels are short names for the file, such as `host`, `dialog`, `dialog-html` or `create-dto`.
 - The symbol is never a line number, and the path has no `#L` anchor.
   - TS: a top-level declaration name, or `Class.member`. A bare member name works when exactly one class in the file has it.

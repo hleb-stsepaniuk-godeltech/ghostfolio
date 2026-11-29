@@ -16,8 +16,9 @@ export interface DocItem {
   citations: Citation[];
   doc: string;
   endLine: number;
-  // Table rows only: the header and delimiter lines of their table
-  headerLines?: number[];
+  // Other lines that change what it claims: for a table row its header and
+  // delimiter, and the definition line of each label it cites
+  contextLines: number[];
   id: string;
   line: number;
   // Row IDs and branch labels it references, such as ACT-03 or 9a
@@ -88,14 +89,23 @@ export function docItems(doc: string, markdown: string): DocItem[] {
         : undefined
       : BRANCH_LABEL.exec(unit.text)?.[1];
 
+    const found = units.flatMap((part) =>
+      findCitations(part, doc, definitions).flatMap((result) =>
+        result.kind === 'citation' ? [result] : []
+      )
+    );
+    const labels = new Set(found.map(({ label }) => label));
+
     items.push({
-      // A row means what its header says, so a header edit changes it
-      ...(row ? { headerLines: [headerLine, headerLine + 1] } : {}),
-      citations: units.flatMap((part) =>
-        findCitations(part, doc, definitions).flatMap((found) =>
-          found.kind === 'citation' ? [found.citation] : []
-        )
-      ),
+      citations: found.map(({ citation }) => citation),
+      // A row means what its header says, and a citation is where its label
+      // points, so an edit to either changes the item
+      contextLines: [
+        ...(row ? [headerLine, headerLine + 1] : []),
+        ...definitions
+          .filter(({ label }) => labels.has(label))
+          .map(({ line }) => line)
+      ],
       doc,
       endLine: unit.line + (row ? 0 : (unit.text.match(/\n/g)?.length ?? 0)),
       id: `${doc}:${unit.line}`,
@@ -174,7 +184,7 @@ export function selectItems(
             { length: item.endLine - item.line + 1 },
             (_, k) => item.line + k
           ),
-          ...(item.headerLines ?? [])
+          ...item.contextLines
         ].some((line) => lines.has(line)));
 
     if (changed) {

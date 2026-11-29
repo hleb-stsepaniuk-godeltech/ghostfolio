@@ -132,8 +132,14 @@ export function checkDoc(
 
   const defined = new Set<string>();
 
-  for (const { label, line, target } of definitions) {
-    if (defined.has(label)) {
+  for (const { interrupts, label, line, target } of definitions) {
+    if (interrupts) {
+      report(
+        'format',
+        line,
+        `link label [${label}] needs a blank line before it, else it renders as text`
+      );
+    } else if (defined.has(label)) {
       report('format', line, `link label [${label}] is defined twice`);
     } else if (
       !usedLabels.has(label) &&
@@ -209,13 +215,19 @@ function verifyCitation(resolver: CitationResolver, citation: Citation) {
 // word. Newlines are kept so each sentence reports its own line.
 function longSentences(unit: TextUnit, citesCode: (label: string) => boolean) {
   let text = unit.text;
+  // A reference link reads as its text, a citation as nothing. A code span
+  // inside a link's text is part of that text.
+  const links = referenceLinks(unit).map((link) => ({
+    ...link,
+    replacement: ` ${citesCode(link.label) ? '' : link.rawText.replace(/`[^`]*`/g, 'code')} `
+  }));
   const pieces = [
-    ...findCodeSpans(unit).map((span) => ({ ...span, replacement: ' code ' })),
-    // A reference link reads as its text, a citation as nothing
-    ...referenceLinks(unit).map((link) => ({
-      ...link,
-      replacement: ` ${citesCode(link.label) ? '' : link.text} `
-    }))
+    ...findCodeSpans(unit)
+      .filter(
+        ({ start }) => !links.some((l) => l.start <= start && start < l.end)
+      )
+      .map((span) => ({ ...span, replacement: ' code ' })),
+    ...links
   ].sort((a, b) => b.start - a.start);
 
   for (const { end, replacement, start } of pieces) {

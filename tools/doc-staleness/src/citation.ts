@@ -17,7 +17,7 @@ export interface Citation {
 }
 
 export type FoundCitation = { line: number } & (
-  | { citation: Citation; kind: 'citation' }
+  | { citation: Citation; kind: 'citation'; label: string }
   | { kind: 'malformed'; reason: string }
 );
 
@@ -31,6 +31,7 @@ const USE_LINKS =
 // file with a line number
 const OLD_FORMAT = /^\S+\.(?:html|prisma|ts)(?::\d+|\s+\S)/;
 const REFERENCE_LINK = /\[([^[\]\n]+)\]\[([^[\]\n]*)\]/g;
+const ROW_REFERENCE = /^[A-Z]+-\d+$|^\d+[a-z]?$/;
 const INLINE_LINK = /\[([^[\]\n]+)\]\(\s*([^()\s]+)[^()]*\)/g;
 
 export const normalizeLabel = (label: string) =>
@@ -50,13 +51,19 @@ export function linkTargetFile(doc: string, target: string) {
 export function referenceLinks(unit: TextUnit) {
   const masked = maskCodeSpans(unit);
 
-  return [...masked.matchAll(REFERENCE_LINK)].map((match) => ({
-    end: match.index + match[0].length,
-    // A collapsed link, [text][], uses its text as the label
-    label: normalizeLabel(match[2] || match[1]),
-    start: match.index,
-    text: match[1].trim()
-  }));
+  return [...masked.matchAll(REFERENCE_LINK)].map((match) => {
+    const textStart = match.index + 1;
+    const rawText = unit.text.slice(textStart, textStart + match[1].length);
+
+    return {
+      end: match.index + match[0].length,
+      // A collapsed link, [text][], uses its text as the label
+      label: normalizeLabel(match[2] || rawText),
+      rawText: rawText.trim(),
+      start: match.index,
+      text: match[1].trim()
+    };
+  });
 }
 
 export function findCitations(
@@ -112,13 +119,30 @@ export function findCitations(
       add(link.start, {
         kind: 'malformed',
         line,
-        reason: `link label [${link.label}] is not defined`
+        reason: ROW_REFERENCE.test(link.rawText)
+          ? `put a space between [${link.rawText}] and the citation after it`
+          : `link label [${link.label}] is not defined`
       });
 
       continue;
     }
 
-    add(link.start, citationOf(doc, link.text, target, line));
+    if (link.rawText.includes('`')) {
+      add(
+        link.start,
+        isCitedFile(linkTargetFile(doc, unquote(target)))
+          ? {
+              kind: 'malformed',
+              line,
+              reason: `link text ${link.rawText} is a code span, write the bare symbol`
+            }
+          : undefined
+      );
+
+      continue;
+    }
+
+    add(link.start, citationOf(doc, link.text, target, line, link.label));
   }
 
   return found
@@ -126,12 +150,26 @@ export function findCitations(
     .map(({ offset, ...result }) => result);
 }
 
+const unquote = (target: string) => target.replace(/^<(.*)>$/, '$1');
+
 function citationOf(
   doc: string,
   locator: string,
   target: string,
-  line: number
+  line: number,
+  label: string
 ): FoundCitation | undefined {
+  // Joining would turn these into paths under the doc's folder
+  if (/^\/|^[a-z][a-z\d+.-]*:/i.test(target)) {
+    return isCitedFile(target.replace(/[#?].*$/, ''))
+      ? {
+          kind: 'malformed',
+          line,
+          reason: `${target}: link a path relative to the doc`
+        }
+      : undefined;
+  }
+
   const file = linkTargetFile(doc, target);
 
   // A link to a doc or a page is an ordinary link
@@ -143,7 +181,7 @@ function citationOf(
     return { kind: 'malformed', line, reason: `${target}: ${NO_LINE_NUMBERS}` };
   }
 
-  if (file.startsWith('..') || posix.isAbsolute(file)) {
+  if (file.startsWith('..')) {
     return {
       kind: 'malformed',
       line,
@@ -159,12 +197,15 @@ function citationOf(
     };
   }
 
-  return { citation: { file, locator }, kind: 'citation', line };
+  return { citation: { file, locator }, kind: 'citation', label, line };
 }
 
-// The unit's text with every code span blanked, offsets and newlines kept
+// The unit's text with every code span and escaped character blanked,
+// offsets and newlines kept
 function maskCodeSpans(unit: TextUnit) {
-  let text = unit.text;
+  let text = unit.text.replace(/\\[\s\S]/g, (escape) =>
+    escape.includes('\n') ? ' \n' : '  '
+  );
 
   for (const span of scanCodeSpans(unit).spans) {
     text =

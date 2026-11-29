@@ -73,6 +73,10 @@ describe('docItems', () => {
     ]);
   });
 
+  test('a row counts the definition lines of the labels it cites', () => {
+    assert.deepEqual(byId(`${DOC}:17`).contextLines, [13, 14, 20]);
+  });
+
   test('a flow step lists the rows it references', () => {
     assert.deepEqual(byId(`${DOC}:8`).refs, ['ACT-01']);
   });
@@ -169,6 +173,18 @@ describe('selectItems', () => {
     assert.deepEqual(
       required.map(({ id }) => id),
       [`${DOC}:8`, `${DOC}:9`, `${DOC}:15`, `${DOC}:17`]
+    );
+  });
+
+  test('a changed definition requires every row that cites its label', () => {
+    const required = selectItems(items, {
+      changedLines: { [DOC]: new Set([20]) },
+      isTouched: none
+    });
+
+    assert.deepEqual(
+      required.map(({ id }) => id),
+      [`${DOC}:9`, `${DOC}:17`]
     );
   });
 

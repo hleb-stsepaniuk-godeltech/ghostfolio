@@ -27,7 +27,8 @@ describe('findCitations', () => {
     assert.deepEqual(cite('See [hasPermission][perm].'), [
       {
         kind: 'citation',
-        citation: { file: 'lib/permissions.ts', locator: 'hasPermission' }
+        citation: { file: 'lib/permissions.ts', locator: 'hasPermission' },
+        label: 'perm'
       }
     ]);
   });
@@ -118,6 +119,45 @@ describe('findCitations', () => {
     }
   });
 
+  test('rejects a code span as link text, naming the fix', () => {
+    assert.deepEqual(cite('[`hasPermission`][perm]'), [
+      {
+        kind: 'malformed',
+        reason:
+          'link text `hasPermission` is a code span, write the bare symbol'
+      }
+    ]);
+  });
+
+  test('an escaped bracket is not a link', () => {
+    assert.deepEqual(cite('\\[hasPermission][perm]'), []);
+  });
+
+  test('rejects an absolute path or a URL as target', () => {
+    const { definitions, units } = parseMarkdown(
+      'See [a][abs] and [b][url].\n\n[abs]: /lib/permissions.ts\n[url]: https://github.com/o/r/blob/main/lib/permissions.ts\n'
+    );
+
+    assert.deepEqual(
+      findCitations(units[0], DOC, definitions).map(
+        (found) => found.kind === 'malformed' && found.reason
+      ),
+      [
+        '/lib/permissions.ts: link a path relative to the doc',
+        'https://github.com/o/r/blob/main/lib/permissions.ts: link a path relative to the doc'
+      ]
+    );
+  });
+
+  test('returns the label of each citation', () => {
+    const { definitions, units } = parseMarkdown(
+      `See [hasPermission][PERM].\n\n${DEFINITIONS}\n`
+    );
+    const [found] = findCitations(units[0], DOC, definitions);
+
+    assert.equal(found.kind === 'citation' && found.label, 'perm');
+  });
+
   test('a code span with only a path is not a citation', () => {
     assert.deepEqual(cite('`lib/permissions.ts`'), []);
   });
@@ -130,12 +170,45 @@ describe('parseMarkdown definitions', () => {
     );
 
     assert.deepEqual(definitions, [
-      { label: 'perm', line: 3, target: '../../lib/permissions.ts' },
-      { label: 'host', line: 4, target: '../../app/feature/host.component.ts' }
+      {
+        interrupts: false,
+        label: 'perm',
+        line: 3,
+        target: '../../lib/permissions.ts'
+      },
+      {
+        interrupts: false,
+        label: 'host',
+        line: 4,
+        target: '../../app/feature/host.component.ts'
+      }
     ]);
     assert.deepEqual(
       units.map(({ text }) => text),
       ['Text.']
+    );
+  });
+
+  test('strips angle brackets from the target', () => {
+    assert.equal(
+      parseMarkdown('[perm]: <../../lib/permissions.ts>\n').definitions[0]
+        .target,
+      '../../lib/permissions.ts'
+    );
+  });
+
+  test('marks a definition with no blank line before it', () => {
+    const { definitions } = parseMarkdown(
+      '| A |\n| --- |\n| x |\n[a]: ../a.ts\n[b]: ../b.ts\n\nText\n[c]: ../c.ts\n'
+    );
+
+    assert.deepEqual(
+      definitions.map(({ interrupts, label }) => [label, interrupts]),
+      [
+        ['a', true],
+        ['b', false],
+        ['c', true]
+      ]
     );
   });
 

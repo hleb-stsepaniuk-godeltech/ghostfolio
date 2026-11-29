@@ -123,6 +123,31 @@ describe('citations', () => {
     ]);
   });
 
+  test('a definition right after a table or paragraph line fails', () => {
+    assert.deepEqual(
+      check('analyst', `${table(`| ACT-01 | Rule. | ${CITE} |`)}${PERM}\n`),
+      [
+        {
+          doc: ANALYST,
+          kind: 'format',
+          line: 4,
+          message:
+            'link label [perm] needs a blank line before it, else it renders as text'
+        }
+      ]
+    );
+  });
+
+  test('a row reference right before a citation names the space', () => {
+    const [problem] = check('developer', withDefs(`Step [DEV-01]${CITE}.`));
+
+    assert.equal(problem.kind, 'citation');
+    assert.match(
+      problem.message,
+      /put a space between \[DEV-01\] and the citation/
+    );
+  });
+
   test('citations in fenced code blocks are not checked', () => {
     assert.deepEqual(check('developer', '```\n[nope][perm]\n```\n'), []);
   });
@@ -164,6 +189,18 @@ describe('sentence length', () => {
         withDefs(`${words(20)} ${CITE} [ACT-01] [ACT-02, Q-03] [9a].`)
       ),
       []
+    );
+  });
+
+  test('a code span inside a link text does not shift the count', () => {
+    const link = '[`abcdefghijklmnop` file][readme]';
+
+    assert.equal(
+      check(
+        'developer',
+        withDefs(`${words(10)} ${link} ${words(10)}.`, '[readme]: ../README.md')
+      ).length,
+      1
     );
   });
 
