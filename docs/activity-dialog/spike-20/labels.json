@@ -1,0 +1,564 @@
+{
+  "about": "One entry per distinct issue across the six full reviews of base 834b3e56. Flags are <run>.<index into that run's unsupported array>. O = claude-opus-5-5, S = claude-sonnet-5-5. label: real when the #6 definition of unsupported holds against the code and docs/doc-rules.md; not-real otherwise. borderline: the call could go either way. known: the number in docs/activity-dialog/ai-errors.md 'Known errors in the shipped docs'. Code refs are to the base commit.",
+  "issues": [
+    {
+      "id": "K01",
+      "item": "analyst.md:5, analyst.md:66",
+      "summary": "Closing through host destroy (browser navigation) or a changed activity id does not return to the activities page, and no branch covers it",
+      "label": "not-real",
+      "borderline": true,
+      "reason": "The Flow rule asks for a branch per check that sends the user away. Leaving the route is the user's own exit, and developer steps 3 and 17 state both closes. activity-dialog-host.component.ts:139-154",
+      "flags": ["O1.37", "O2.21", "O2.22", "S3.20"]
+    },
+    {
+      "id": "K02",
+      "item": "analyst.md:16",
+      "summary": "Sell row cites only the option start tag, not its description",
+      "label": "real",
+      "reason": "Fragment shows the option exists, not the text. The fragment could run through the description. html:60-64",
+      "flags": ["O1.26", "O2.13", "O3.04", "S1.10", "S2.00", "S3.00"]
+    },
+    {
+      "id": "K03",
+      "item": "analyst.md:27",
+      "summary": "Step 7 says Note and Tags are optional, the named ACT-23 and ACT-26 don't",
+      "label": "real",
+      "borderline": true,
+      "reason": "A step claims nothing beyond its rows. Optional is backed by the matrix and the DTO, not by the named rows.",
+      "flags": ["O2.20"]
+    },
+    {
+      "id": "K04",
+      "item": "analyst.md:32",
+      "summary": "Branch 1a names no row",
+      "label": "real",
+      "known": 5,
+      "reason": "doc-rules Flow",
+      "flags": ["O1.13", "O2.04", "O3.00", "S1.14", "S3.01"]
+    },
+    {
+      "id": "K05",
+      "item": "analyst.md:34",
+      "summary": "Branch 1b names no row",
+      "label": "real",
+      "known": 5,
+      "reason": "doc-rules Flow",
+      "flags": ["O1.14", "O2.05", "O3.01", "S1.15", "S3.02"]
+    },
+    {
+      "id": "K06",
+      "item": "analyst.md:46, :78, :82, :97",
+      "summary": "Update mode starts from the stored activity's Date, Fee and Unit Price. No branch, footnote or row says so",
+      "label": "real",
+      "reason": "Host passes the loaded activity unchanged for update (host:101). Cells say preset today and preset 0, and doc-rules puts update differences in footnotes.",
+      "flags": ["O1.38", "O2.09", "O2.10", "O2.14"]
+    },
+    {
+      "id": "K07",
+      "item": "analyst.md:48",
+      "summary": "3c 'same fields as Buy' rests on ACT-21 alone",
+      "label": "real",
+      "reason": "step-beyond-rows",
+      "flags": ["O1.15", "O2.15", "O3.02", "S1.12", "S2.01", "S3.03"]
+    },
+    {
+      "id": "K08",
+      "item": "analyst.md:54",
+      "summary": "3f omits that Name replaces the asset search for Interest",
+      "label": "real",
+      "reason": "A branch lists what happens differently. component.ts:385-415",
+      "flags": ["O2.16"]
+    },
+    {
+      "id": "K09",
+      "item": "analyst.md:56",
+      "summary": "3g 'match Interest' includes the Value label of ACT-16, which 3g doesn't name",
+      "label": "real",
+      "reason": "step-beyond-rows",
+      "flags": ["O1.16", "O2.17", "S1.13", "S2.02", "S3.04"]
+    },
+    {
+      "id": "K10",
+      "item": "analyst.md:58",
+      "summary": "3h omits Quantity 1, Fee hidden and 0, the Value label and Update Cash Balance off for Valuable",
+      "label": "real",
+      "reason": "component.ts:356-384, html:183-188, html:231-236, component.ts:567",
+      "flags": ["O2.18"]
+    },
+    {
+      "id": "K11",
+      "item": "analyst.md:60",
+      "summary": "5a 'keeps the currency' is not in ACT-09",
+      "label": "real",
+      "reason": "step-beyond-rows",
+      "flags": ["O1.17", "O2.19", "O3.03", "S3.05"]
+    },
+    {
+      "id": "K12",
+      "item": "analyst.md:64, :126",
+      "summary": "DTO failures on symbol or customCurrency mark no field",
+      "label": "not-real",
+      "borderline": true,
+      "reason": "The docs say failing fields are marked. A DTO property with no control is not a field the user sees. form.util.ts:38-45",
+      "flags": [
+        "O1.06",
+        "O1.07",
+        "O2.29",
+        "O3.16",
+        "S1.00",
+        "S1.01",
+        "S2.03",
+        "S2.04",
+        "S3.06"
+      ]
+    },
+    {
+      "id": "K13",
+      "item": "analyst.md:76",
+      "summary": "'?.setValidators(Validators.required);' first matches the name setter, not searchSymbol",
+      "label": "real",
+      "reason": "Fragment matches component.ts:374, 403, 423 and 429. It does not show searchSymbol.",
+      "flags": ["O1.25", "O2.12"]
+    },
+    {
+      "id": "K14",
+      "item": "analyst.md:76",
+      "summary": "No footnote says the asset search is locked in update mode",
+      "label": "real",
+      "reason": "component.ts:440-442. Update differences go in footnotes.",
+      "flags": ["O2.11"]
+    },
+    {
+      "id": "K15",
+      "item": "analyst.md:90",
+      "summary": "Footnote 1 names only the cloned activity's account, not the updated one",
+      "label": "real",
+      "reason": "component.ts:192-198",
+      "flags": ["O2.08", "O3.05", "S3.07"]
+    },
+    {
+      "id": "K16",
+      "item": "analyst.md:92",
+      "summary": "Manual Buy rule also fires in add mode after picking a Manual asset and switching to Buy",
+      "label": "real",
+      "reason": "component.ts:356-360 runs on any type change. updateAssetProfile sets dataSource at :603.",
+      "flags": ["O1.03", "O2.07", "O3.06", "S3.08"]
+    },
+    {
+      "id": "K17",
+      "item": "analyst.md:93",
+      "summary": "Footnote 4 'currency empty until an asset is picked' is false after a type switch and for a clone",
+      "label": "real",
+      "reason": "Fee/Interest/Liability/Valuable set currency (component.ts:366, 391) and the Buy branch doesn't clear it. A clone starts with the original's currency (component.ts:202-205).",
+      "flags": ["O3.07", "S1.02", "S2.05"]
+    },
+    {
+      "id": "K18",
+      "item": "analyst.md:94",
+      "summary": "For Fee the user does see the currency, as the Fee suffix",
+      "label": "real",
+      "reason": "html:231-246. The Fee field stays visible for FEE and its suffix prints currencyOfUnitPrice.",
+      "flags": ["O1.00", "O2.06", "O3.08"]
+    },
+    {
+      "id": "K19",
+      "item": "analyst.md:94",
+      "summary": "A Manual Buy's currency doesn't follow a later account change",
+      "label": "real",
+      "borderline": true,
+      "reason": "The accountId subscription (component.ts:271) excludes BUY. 'From account' reads as following the account.",
+      "flags": ["O3.09"]
+    },
+    {
+      "id": "K20",
+      "item": "analyst.md:97",
+      "summary": "Clone note lists 4 copied fields, clone copies every value except Date, Fee, Unit Price and id",
+      "label": "real",
+      "known": 3,
+      "reason": "host:122-133",
+      "flags": ["O1.04", "O2.02", "O3.10", "S1.03", "S2.06", "S3.09"]
+    },
+    {
+      "id": "K21",
+      "item": "analyst.md:104",
+      "summary": "'Sign-in guard' reads AuthGuard by its name",
+      "label": "not-real",
+      "borderline": true,
+      "reason": "The row defers what the guard checks to code outside the screen, as the rule asks.",
+      "flags": ["O2.30", "S1.04"]
+    },
+    {
+      "id": "K22",
+      "item": "analyst.md:109",
+      "summary": "ACT-07 cites neither 'date: new Date()' nor 'fee: 0'",
+      "label": "real",
+      "reason": "missing-citation. host:128-129",
+      "flags": ["O1.18", "O2.23", "S2.07", "S3.12"]
+    },
+    {
+      "id": "K23",
+      "item": "analyst.md:112",
+      "summary": "'?.removeValidators(Validators.required);' first matches the Valuable dataSource line, no fragment shows searchSymbol required",
+      "label": "real",
+      "reason": "citation-shows-nothing. component.ts:371, 427-429",
+      "flags": ["O1.24", "O2.24"]
+    },
+    {
+      "id": "K24",
+      "item": "analyst.md:112",
+      "summary": "Picking a Manual asset while Type is already Buy leaves the search shown, ACT-10 says a Manual Buy hides it",
+      "label": "real",
+      "reason": "The Manual clause is evaluated only in the type subscription (component.ts:356-360). Footnote 3 states the narrower condition, so ACT-10 and footnote 3 disagree.",
+      "flags": ["O3.11"]
+    },
+    {
+      "id": "K25",
+      "item": "analyst.md:113",
+      "summary": "'sorted by name' is uncited",
+      "label": "real",
+      "reason": "component.ts:155-159 not cited",
+      "flags": ["O1.19"]
+    },
+    {
+      "id": "K26",
+      "item": "analyst.md:113",
+      "summary": "The holdings list is the autocomplete's default items, what it shows lives outside the source set",
+      "label": "not-real",
+      "borderline": true,
+      "reason": "'Not covered here' already defers how the asset search works inside.",
+      "flags": ["O2.25", "S1.05", "S2.08"]
+    },
+    {
+      "id": "K27",
+      "item": "analyst.md:115",
+      "summary": "ACT-13 cites neither the type clause nor the Manual Buy clause",
+      "label": "real",
+      "reason": "component.ts:567-568 not cited",
+      "flags": ["O1.20", "O3.12", "S2.09", "S3.13"]
+    },
+    {
+      "id": "K28",
+      "item": "analyst.md:117",
+      "summary": "ACT-15 cites only the Valuable quantity setter",
+      "label": "real",
+      "reason": "component.ts:408-409 not cited",
+      "flags": ["O1.21", "O2.26", "O3.13", "S3.14"]
+    },
+    {
+      "id": "K29",
+      "item": "analyst.md:118",
+      "summary": "ACT-16 'Fee hides it and sets it to 0': fragment first matches the quantity block, d-none wrapper uncited",
+      "label": "real",
+      "reason": "component.ts:406 vs :417, html:171",
+      "flags": ["O1.22", "O2.27", "O3.14", "S3.15"]
+    },
+    {
+      "id": "K30",
+      "item": "analyst.md:121",
+      "summary": "ACT-19 leaves out the Manual Buy that takes the account currency",
+      "label": "real",
+      "known": 2,
+      "reason": "component.ts:356-367",
+      "flags": ["O1.05", "O2.01", "O3.15", "S2.10"]
+    },
+    {
+      "id": "K31",
+      "item": "analyst.md:121",
+      "summary": "ACT-19 cites the hidden currency control, not currencyOfUnitPrice",
+      "label": "real",
+      "reason": "component.ts:601 vs :602",
+      "flags": ["S1.06"]
+    },
+    {
+      "id": "K32",
+      "item": "analyst.md:122",
+      "summary": "ACT-20 'choices follow the class' cites only the reset",
+      "label": "real",
+      "reason": "ASSET_CLASS_MAPPING.get at component.ts:288 not cited",
+      "flags": ["O1.23"]
+    },
+    {
+      "id": "K33",
+      "item": "analyst.md:122",
+      "summary": "A stored Asset Class gives empty Sub Class options until changed",
+      "label": "real",
+      "reason": "Options fill only in the assetClass subscription (component.ts:284-302). DEV-16 says so, ACT-20 doesn't.",
+      "flags": ["O2.28"]
+    },
+    {
+      "id": "K34",
+      "item": "analyst.md:126, :141",
+      "summary": "Date has Validators.required, the docs say the picker filter is the only limit",
+      "label": "real",
+      "reason": "component.ts:215",
+      "flags": ["O1.01", "O2.31", "O3.17", "O3.21", "S1.09", "S2.14", "S3.17"]
+    },
+    {
+      "id": "K35",
+      "item": "analyst.md:127",
+      "summary": "ACT-25 cites the putActivity branch, not postActivity",
+      "label": "real",
+      "reason": "host:208 not cited",
+      "flags": ["S1.07"]
+    },
+    {
+      "id": "K36",
+      "item": "analyst.md:132",
+      "summary": "ACT-30 checks the type the dialog opened with, not the picked Type",
+      "label": "real",
+      "known": 1,
+      "reason": "html:209-216",
+      "flags": ["O1.08", "O2.00", "O3.18", "S1.08", "S2.11", "S3.16"]
+    },
+    {
+      "id": "K37",
+      "item": "analyst.md:133, developer.md:69",
+      "summary": "No rule says Save is disabled until the form is dirty and valid",
+      "label": "real",
+      "known": 4,
+      "reason": "html:332",
+      "flags": ["O1.36", "O2.03", "O3.19", "S2.12", "S2.23", "S3.19"]
+    },
+    {
+      "id": "K38",
+      "item": "analyst.md:133",
+      "summary": "No row says what the price refresh button sets",
+      "label": "real",
+      "reason": "component.ts:460-465. Cover pass: what the code decides that a reader acts on.",
+      "flags": ["O2.32", "O3.20"]
+    },
+    {
+      "id": "K39",
+      "item": "analyst.md:133, :143",
+      "summary": "Opening a clone or update runs the type rules, which overwrite loaded values",
+      "label": "not-real",
+      "borderline": true,
+      "reason": "DEV-02 states the rules run at open. Q-01 covers the Manual Buy overwrite. For the other types the overwritten values are the ones the matrix marks forced.",
+      "flags": ["S2.13", "S2.24", "S3.21"]
+    },
+    {
+      "id": "K40",
+      "item": "analyst.md:143",
+      "summary": "Q-05 'Add mode opens with Buy': a clone runs in add mode with the original's type",
+      "label": "not-real",
+      "borderline": true,
+      "reason": "The analyst doc uses 'add' for the add address and 'clone' for the clone address throughout.",
+      "flags": ["S3.18"]
+    },
+    {
+      "id": "K41",
+      "item": "analyst.md:28",
+      "summary": "Step 8 'shows the total at the bottom' is beyond ACT-21",
+      "label": "real",
+      "borderline": true,
+      "reason": "ACT-21 states how the total is computed, not that it is shown or where.",
+      "flags": ["S1.11"]
+    },
+    {
+      "id": "K42",
+      "item": "analyst.md:105",
+      "summary": "ACT-03 doesn't cite the call that passes scopes.activityCreate",
+      "label": "real",
+      "reason": "host:115 not cited. A claim that needs two pieces of code gets two citations.",
+      "flags": ["S3.10"]
+    },
+    {
+      "id": "K43",
+      "item": "analyst.md:108",
+      "summary": "ACT-06 doesn't cite the user load",
+      "label": "real",
+      "reason": "host:72 not cited",
+      "flags": ["S3.11"]
+    },
+    {
+      "id": "K44",
+      "item": "developer.md:7, :26",
+      "summary": "Route path strings come from internalRoutes, which isn't cited",
+      "label": "real",
+      "borderline": true,
+      "reason": "routes.ts uses create.path etc. The literals live in libs/common/src/lib/routes/routes.ts.",
+      "flags": ["O1.27", "O1.28"]
+    },
+    {
+      "id": "K45",
+      "item": "developer.md:26",
+      "summary": "'renders the host with the guard': guard uncited",
+      "label": "real",
+      "reason": "canActivate on the parent route not cited",
+      "flags": ["S2.18"]
+    },
+    {
+      "id": "K46",
+      "item": "developer.md:8",
+      "summary": "Host role names four jobs, cites only dialog.open",
+      "label": "real",
+      "reason": "citation-shows-nothing",
+      "flags": ["S1.25"]
+    },
+    {
+      "id": "K47",
+      "item": "developer.md:10",
+      "summary": "Dialog role names four jobs, cites only the mode assignment",
+      "label": "real",
+      "reason": "citation-shows-nothing",
+      "flags": ["S1.26"]
+    },
+    {
+      "id": "K48",
+      "item": "developer.md:11",
+      "summary": "Template role cites the type trigger label, which shows no d-none or validator check",
+      "label": "real",
+      "reason": "citation-shows-nothing",
+      "flags": ["O1.29", "O2.36", "O3.22", "S1.23", "S2.15"]
+    },
+    {
+      "id": "K49",
+      "item": "developer.md:12",
+      "summary": "assetProfile is nullable too",
+      "label": "real",
+      "reason": "interfaces.ts:7. A list that is shortened.",
+      "flags": ["O1.10", "O3.23"]
+    },
+    {
+      "id": "K50",
+      "item": "developer.md:12",
+      "summary": "unitPrice: number | null is uncited",
+      "label": "real",
+      "reason": "missing-citation",
+      "flags": ["S1.27"]
+    },
+    {
+      "id": "K51",
+      "item": "developer.md:16",
+      "summary": "form.util role cites the reject, not the first-message setErrors",
+      "label": "real",
+      "reason": "form.util.ts:42-44",
+      "flags": ["O1.30", "S1.24", "S2.16"]
+    },
+    {
+      "id": "K52",
+      "item": "developer.md:19",
+      "summary": "config.ts role omits COMMENT_MAXIMUM_LENGTH",
+      "label": "real",
+      "reason": "ACT-23 cites config.ts COMMENT_MAXIMUM_LENGTH, the Map role names only the mapping.",
+      "flags": ["O2.37"]
+    },
+    {
+      "id": "K53",
+      "item": "developer.md:20",
+      "summary": "UserService.get also fetches when no user is cached",
+      "label": "not-real",
+      "reason": "'Returns the cached user' presupposes one. user.service.ts:44",
+      "flags": ["O1.11"]
+    },
+    {
+      "id": "K54",
+      "item": "developer.md:22",
+      "summary": "data.service role names four calls, cites one",
+      "label": "real",
+      "reason": "missing-citation",
+      "flags": ["O1.31", "S2.17"]
+    },
+    {
+      "id": "K55",
+      "item": "developer.md:30",
+      "summary": "Step 5 drops the restricted view clause of isWriteRestricted",
+      "label": "real",
+      "reason": "host:156-161",
+      "flags": ["O1.09", "O2.35", "O3.24", "S1.16", "S2.19", "S3.22"]
+    },
+    {
+      "id": "K56",
+      "item": "developer.md:33",
+      "summary": "Step 8 doesn't cite the mode assignment",
+      "label": "real",
+      "reason": "component.ts:139 not cited",
+      "flags": ["O1.32"]
+    },
+    {
+      "id": "K57",
+      "item": "developer.md:41, :68",
+      "summary": "'The refresh reloads the activities page' rests on a comment, the reload lives outside the source set",
+      "label": "real",
+      "reason": "host:215-218. The rule says to state the dependency and stop.",
+      "flags": [
+        "O1.34",
+        "O1.35",
+        "O3.25",
+        "O3.28",
+        "S1.17",
+        "S1.20",
+        "S2.20",
+        "S2.22",
+        "S3.23",
+        "S3.26"
+      ]
+    },
+    {
+      "id": "K58",
+      "item": "developer.md:52",
+      "summary": "DEV-05 cites the currency initial value, not Validators.required",
+      "label": "real",
+      "reason": "component.ts:203 vs :204",
+      "flags": ["O1.33", "O2.38", "O3.26", "S2.21"]
+    },
+    {
+      "id": "K59",
+      "item": "developer.md:55",
+      "summary": "For the four manual types symbol is always name, not a fallback",
+      "label": "real",
+      "reason": "component.ts:503-509",
+      "flags": ["O2.39", "S1.18", "S3.24"]
+    },
+    {
+      "id": "K60",
+      "item": "developer.md:57",
+      "summary": "@IsOptional() on dataSource is unconditional, only the comment names three types",
+      "label": "real",
+      "reason": "create-order.dto.ts",
+      "flags": ["O1.12", "O2.40", "O3.27", "S1.19", "S3.25"]
+    },
+    {
+      "id": "K61",
+      "item": "developer.md:60, :69",
+      "summary": "Setting type at open re-validates searchSymbol, which runs the asset lookup. In a clone it overwrites both currencies and the data source with the fetched asset's",
+      "label": "real",
+      "reason": "updateValueAndValidity at component.ts:384/430 emits valueChanges, :310-319 calls updateAssetProfile, :600-604 writes in create mode. This also undoes the account currency a Manual Buy clone got at :366-367. Read from code, not run.",
+      "flags": ["O2.33", "O2.34"]
+    },
+    {
+      "id": "K62",
+      "item": "developer.md:66",
+      "summary": "'Both modes' where there are three route modes",
+      "label": "not-real",
+      "reason": "The two checks are the update check and the create check. Clone goes through the create check, as step 5 says.",
+      "flags": ["O2.41"]
+    },
+    {
+      "id": "K63",
+      "item": "developer.md:69",
+      "summary": "No gotcha for the currency to DTO currency and currencyOfUnitPrice to customCurrency mapping",
+      "label": "not-real",
+      "borderline": true,
+      "reason": "Not in the cover checklist. Nothing breaks silently from it.",
+      "flags": ["S3.28"]
+    },
+    {
+      "id": "K64",
+      "item": "developer.md:81",
+      "summary": "Not every type branch sets validators, currency, fee and quantity",
+      "label": "real",
+      "reason": "component.ts:420-431 sets only validators",
+      "flags": ["O1.02", "O2.42", "O3.29", "S1.21", "S3.27"]
+    },
+    {
+      "id": "K65",
+      "item": "developer.md:89",
+      "summary": "Whether translate() labels a new key lives outside the source set",
+      "label": "real",
+      "borderline": true,
+      "reason": "component.ts:185-189 calls translate, defined outside the source set. The step doesn't say it depends on it.",
+      "flags": ["S1.22", "S2.25"]
+    }
+  ]
+}
