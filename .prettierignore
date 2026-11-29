@@ -6,3 +6,6 @@
 /apps/client/src/polyfills.ts
 /dist
 /test/import
+# Written by /regen-docs, never edited by hand
+/docs/activity-dialog/analyst.md
+/docs/activity-dialog/developer.md

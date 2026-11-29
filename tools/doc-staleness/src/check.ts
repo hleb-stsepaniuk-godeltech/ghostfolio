@@ -19,25 +19,69 @@ export interface CheckResult {
   problems: Problem[];
 }
 
-export function checkManifest(repo: Repo, manifest: Manifest): CheckResult {
-  const problems: Problem[] = [];
+export interface Staleness {
+  neverRecorded: boolean;
+  promptsChanged: boolean;
+  sourcesChanged: boolean;
+  // The source set could not be hashed
+  error?: string;
+}
+
+export function getStaleness(repo: Repo, manifest: Manifest): Staleness {
   const { promptHash, sourceHash, verifiedCommit } = manifest.recorded;
 
   if (!sourceHash || !promptHash || !verifiedCommit) {
-    problems.push({ kind: 'stale', message: 'never recorded' });
-  } else {
-    try {
-      if (hashSources(repo, manifest) !== sourceHash) {
-        problems.push({
-          kind: 'stale',
-          message: `source set changed since ${verifiedCommit}`
-        });
-      }
-    } catch (error) {
-      problems.push({ kind: 'error', message: (error as Error).message });
+    return {
+      neverRecorded: true,
+      promptsChanged: false,
+      sourcesChanged: false
+    };
+  }
+
+  const staleness: Staleness = {
+    neverRecorded: false,
+    promptsChanged: hashPrompts(repo, manifest) !== promptHash,
+    sourcesChanged: false
+  };
+
+  try {
+    staleness.sourcesChanged = hashSources(repo, manifest) !== sourceHash;
+  } catch (error) {
+    staleness.error = (error as Error).message;
+  }
+
+  return staleness;
+}
+
+// docsOnly skips staleness, for the regen self-check: the docs are being
+// rewritten, so only their citations and format are meaningful yet
+export function checkManifest(
+  repo: Repo,
+  manifest: Manifest,
+  { docsOnly = false }: { docsOnly?: boolean } = {}
+): CheckResult {
+  const problems: Problem[] = [];
+
+  if (!docsOnly) {
+    const { verifiedCommit } = manifest.recorded;
+    const staleness = getStaleness(repo, manifest);
+
+    if (staleness.neverRecorded) {
+      problems.push({ kind: 'stale', message: 'never recorded' });
     }
 
-    if (hashPrompts(repo, manifest) !== promptHash) {
+    if (staleness.error) {
+      problems.push({ kind: 'error', message: staleness.error });
+    }
+
+    if (staleness.sourcesChanged) {
+      problems.push({
+        kind: 'stale',
+        message: `source set changed since ${verifiedCommit}`
+      });
+    }
+
+    if (staleness.promptsChanged) {
       problems.push({
         kind: 'stale',
         message: `regen prompt or doc rules changed since ${verifiedCommit}`
