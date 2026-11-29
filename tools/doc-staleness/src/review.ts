@@ -470,8 +470,10 @@ export function reviewArgs(
     `/review-docs ${id}${full ? ' --full' : ''}`,
     '--model',
     env[config.modelEnv]?.trim() || config.model,
+    // Per-turn usage, so the report can show the peak context
     '--output-format',
-    'json',
+    'stream-json',
+    '--verbose',
     '--json-schema',
     JSON.stringify(REVIEW_SCHEMA),
     // No user settings, hooks or plugins from the machine it runs on

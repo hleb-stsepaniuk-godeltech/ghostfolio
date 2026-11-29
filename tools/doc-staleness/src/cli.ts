@@ -25,6 +25,7 @@ import {
   claudeArgs,
   claudeEnv,
   loadRegenConfig,
+  parseClaudeOutput,
   regenPlan
 } from './regen.ts';
 import { createFsRepo, REPO_ROOT } from './repo.ts';
@@ -188,15 +189,27 @@ interface ClaudeOutput {
   is_error?: boolean;
   permission_denials?: { tool_name?: string }[];
   result?: string;
+  duration_ms?: number;
+  // Per model: tokens summed over turns, and the context window
+  modelUsage?: Record<string, unknown>;
+  num_turns?: number;
   // Set when the run was given --json-schema
   structured_output?: unknown;
   total_cost_usd?: number;
+  // Summed over turns
+  usage?: Record<string, unknown>;
 }
 
 type HeadlessRun =
   | { kind: 'no-credential'; message: string }
   | { kind: 'no-json'; stdout: string }
-  | { kind: 'ok'; output: ClaudeOutput; status: number | null };
+  | {
+      kind: 'ok';
+      output: ClaudeOutput;
+      // null for --output-format json, which has no per-turn usage
+      peakContextTokens: number | null;
+      status: number | null;
+    };
 
 // One headless claude run in a fresh config dir, the same locally and in CI
 function runHeadless(args: string[]): HeadlessRun {
@@ -230,11 +243,16 @@ function runHeadless(args: string[]): HeadlessRun {
     throw run.error;
   }
 
-  try {
-    return { kind: 'ok', output: JSON.parse(run.stdout), status: run.status };
-  } catch {
-    return { kind: 'no-json', stdout: run.stdout };
-  }
+  const parsed = parseClaudeOutput(run.stdout);
+
+  return parsed
+    ? {
+        kind: 'ok',
+        output: parsed.output as ClaudeOutput,
+        peakContextTokens: parsed.peakContextTokens,
+        status: run.status
+      }
+    : { kind: 'no-json', stdout: run.stdout };
 }
 
 // Runs /regen-docs for a doc that is not fresh and reports what happened.
@@ -361,6 +379,14 @@ function review(args: string[]) {
   const report = {
     base: items.base,
     costUsd: null as number | null,
+    // Tokens and turns of the run, to size the review chunks
+    run: null as null | {
+      durationMs: number | null;
+      modelUsage: Record<string, unknown> | null;
+      numTurns: number | null;
+      peakContextTokens: number | null;
+      usage: Record<string, unknown> | null;
+    },
     id: items.id,
     missing: [] as string[],
     mode: items.mode,
@@ -418,6 +444,16 @@ function review(args: string[]) {
 
   report.costUsd = output.total_cost_usd ?? null;
   console.log(`cost: ${report.costUsd ?? 'unknown'} USD`);
+  report.run = {
+    durationMs: output.duration_ms ?? null,
+    modelUsage: output.modelUsage ?? null,
+    numTurns: output.num_turns ?? null,
+    peakContextTokens: run.peakContextTokens,
+    usage: output.usage ?? null
+  };
+  console.log(
+    `peak context: ${run.peakContextTokens ?? 'unknown'} tokens, ${output.num_turns ?? '?'} turns`
+  );
 
   if (run.status !== 0 || output.is_error) {
     report.problems.push(

@@ -410,6 +410,9 @@ describe('reviewArgs', () => {
       'Grep'
     ]);
     assert.ok(!args.some((arg) => /^(Edit|Write)/.test(arg)));
+    // Per-turn usage, for the peak context
+    assert.equal(args[args.indexOf('--output-format') + 1], 'stream-json');
+    assert.ok(args.includes('--verbose'));
   });
 
   test('pr mode passes no flag, the env overrides the model', () => {
