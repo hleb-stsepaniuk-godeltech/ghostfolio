@@ -2,7 +2,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { getStaleness } from './check.ts';
-import type { DocOwner, Manifest } from './manifest.ts';
+import type { FileChange } from './git.ts';
+import { isInside, type DocOwner, type Manifest } from './manifest.ts';
+import { parseMarkdown } from './markdown.ts';
 import type { Repo } from './repo.ts';
 import {
   computeSourceSet,
@@ -16,6 +18,8 @@ import {
 //   update: edit only what the source diff since `since` affects
 //   fresh: nothing to do
 export interface RegenPlan {
+  // Update mode only: the source files changed since `since`, sorted
+  changed: FileChange[] | null;
   docs: { exists: boolean; owner: DocOwner; path: string }[];
   id: string;
   mode: 'fresh' | 'scratch' | 'update';
@@ -36,14 +40,21 @@ export interface RegenConfig {
 
 export const REGEN_CONFIG_PATH = 'tools/doc-staleness/regen.json';
 
-export function regenPlan(repo: Repo, manifest: Manifest): RegenPlan {
+// listChanges is called only in update mode, with the verified commit
+export function regenPlan(
+  repo: Repo,
+  manifest: Manifest,
+  listChanges: (since: string) => FileChange[]
+): RegenPlan {
   const staleness = getStaleness(repo, manifest);
 
   if (staleness.error) {
     throw new Error(staleness.error);
   }
 
+  const sourceSet = computeSourceSet(repo, manifest);
   const base = {
+    changed: null,
     docs: manifest.docs.map(({ owner, path }) => ({
       exists: repo.fileExists(path),
       owner,
@@ -52,7 +63,7 @@ export function regenPlan(repo: Repo, manifest: Manifest): RegenPlan {
     id: manifest.id,
     prompts: manifest.prompts,
     since: manifest.recorded.verifiedCommit,
-    sources: describeSourceSet(computeSourceSet(repo, manifest))
+    sources: describeSourceSet(sourceSet)
   };
 
   // A prompt change can affect any line, so it rewrites the docs whole
@@ -68,11 +79,38 @@ export function regenPlan(repo: Repo, manifest: Manifest): RegenPlan {
     };
   }
 
-  if (staleness.sourcesChanged) {
-    return { ...base, mode: 'update', reason: 'source set changed' };
+  if (!staleness.sourcesChanged) {
+    return { ...base, mode: 'fresh', reason: 'docs are fresh' };
   }
 
-  return { ...base, mode: 'fresh', reason: 'docs are fresh' };
+  // An update edits rows in place, so it needs every doc to edit
+  const missing = base.docs.find(({ exists }) => !exists);
+
+  if (missing) {
+    return { ...base, mode: 'scratch', reason: `${missing.path} is missing` };
+  }
+
+  // A deleted file is no longer in the source set, so it counts when the
+  // manifest's root or includes held it
+  const isTracked = (file: string) =>
+    !manifest.exclude.some((path) => isInside(file, path)) &&
+    [manifest.root, ...manifest.include].some((path) => isInside(file, path));
+  const changed = listChanges(base.since!)
+    .filter(({ file, status }) =>
+      status === 'deleted' ? isTracked(file) : sourceSet.has(file)
+    )
+    .sort((a, b) => a.file.localeCompare(b.file));
+
+  return { ...base, changed, mode: 'update', reason: 'source set changed' };
+}
+
+const ROW_ID = /^[A-Z]+-\d+$/;
+
+// Table row IDs such as ACT-03. A retired row keeps its ID.
+function rowIds(markdown: string) {
+  return parseMarkdown(markdown)
+    .rows.map(({ cells }) => cells[0]?.text.replace(/[*_]/g, '').trim() ?? '')
+    .filter((id) => ROW_ID.test(id));
 }
 
 export function loadRegenConfig(repoRoot: string): RegenConfig {
@@ -148,12 +186,15 @@ export interface RunOutcome {
   before: Record<string, string | undefined>;
   docs: string[];
   is_error: boolean;
+  mode: 'scratch' | 'update';
   permissionDenials: { tool_name?: string }[];
   status: number | null;
 }
 
 // Scratch mode rewrites every doc, so a doc that is missing or unchanged
 // after the run means the run did not do its job, whatever claude reports.
+// Update mode may leave a doc as it was, when the diff touches none of its
+// rows, but never drops a row ID: rows are retired, not removed.
 // A denied tool call is only a warning: the model may have tried a shortcut
 // outside the allowlist and still finished.
 export function assessRun(outcome: RunOutcome) {
@@ -165,10 +206,36 @@ export function assessRun(outcome: RunOutcome) {
   }
 
   for (const path of outcome.docs) {
-    if (outcome.after[path] === undefined) {
-      problems.push(`${path} was not written`);
-    } else if (outcome.after[path] === outcome.before[path]) {
-      problems.push(`${path} was not rewritten`);
+    const after = outcome.after[path];
+    const before = outcome.before[path];
+
+    if (outcome.mode === 'scratch') {
+      if (after === undefined) {
+        problems.push(`${path} was not written`);
+      } else if (after === before) {
+        problems.push(`${path} was not rewritten`);
+      }
+
+      continue;
+    }
+
+    if (after === undefined) {
+      problems.push(`${path} was deleted`);
+
+      continue;
+    }
+
+    const ids = rowIds(after);
+    const kept = new Set(ids);
+    const lost = rowIds(before ?? '').filter((id) => !kept.has(id));
+    const reused = [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))];
+
+    if (lost.length > 0) {
+      problems.push(`${path} lost row IDs: ${lost.join(', ')}`);
+    }
+
+    if (reused.length > 0) {
+      problems.push(`${path} reuses row IDs: ${reused.join(', ')}`);
     }
   }
 

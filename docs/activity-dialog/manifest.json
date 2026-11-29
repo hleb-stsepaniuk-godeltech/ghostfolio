@@ -21,8 +21,8 @@
   ],
   "prompts": [".claude/commands/regen-docs.md", "docs/doc-rules.md"],
   "recorded": {
-    "promptHash": "dda20f38c3d91b9e55a464042da39893e75f0abd16fcd9d385b78b77f69efb40",
+    "promptHash": "59517fef1b834acf4d58607a2a114a8ec04c9f116992aa55221f742b9e12a731",
     "sourceHash": "bb8303f35c41485d615a31d02359a68b8d391875b1b93c7807a71e43759867e3",
-    "verifiedCommit": "f8e1b44fde699d73af40c4a3c427a4368aea114f"
+    "verifiedCommit": "834b3e56bd89ec56aafe9c9f27578cc849685779"
   }
 }

@@ -6,6 +6,7 @@
     "Grep",
     "Glob",
     "Bash(node tools/doc-staleness/src/cli.ts plan *)",
+    "Bash(node tools/doc-staleness/src/cli.ts diff *)",
     "Bash(node tools/doc-staleness/src/cli.ts check *)"
   ]
 }
