@@ -1,67 +1,74 @@
-# Add a symbol to the watchlist: developer doc
+# Watchlist: developer doc
 
 ## Map
 
-| File                                                                  | Role                                                                                     | Source                                                          |
-| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `home-watchlist/watchlist-dialog-host/watchlist-dialog-host.component.ts` | Route component. Checks access, opens the dialog, sends the request.                 | [ngOnInit][host], [openDialog][host], [ngOnDestroy][host]       |
-| `home-watchlist/create-watchlist-item-dialog/create-watchlist-item-dialog.component.ts` | Builds the form, decides when it is complete, closes with the result.   | [createWatchlistItemForm][dialog], [validator][dialog], [onSubmit][dialog] |
-| `home-watchlist/create-watchlist-item-dialog/create-watchlist-item-dialog.html` | Shows the search field, the close button and the Save button.            | [searchSymbol][dialog-html], [onCancel][dialog-html]            |
-| `home-watchlist/create-watchlist-item-dialog/interfaces/interfaces.ts` | Types the form and the data passed to the dialog.                                       | [CreateWatchlistItemForm][interfaces], [CreateWatchlistItemDialogParams][interfaces] |
-| `home-watchlist/home-watchlist.component.ts`                          | Loads the list, decides the add and delete access, reloads on refresh.                   | [loadWatchlistData][list], [hasPermissionToCreateWatchlistItem][list] |
-| `home-watchlist/home-watchlist.html`                                  | Shows the add button when the access flag is set, and hosts the router outlet.           | [hasPermissionToCreateWatchlistItem][list]                      |
-| `home-watchlist/home-watchlist.service.ts`                            | Carries the refresh signal from the host to the list.                                    | [triggerRefresh][service], [refresh$][service]                  |
-| `pages/home/home-page.routes.ts`                                      | Nests the create route under the watchlist route.                                        | [routes][routes]                                                |
-| `libs/common/src/lib/dtos/create-watchlist-item.dto.ts`               | Request contract: data source and symbol.                                                | [CreateWatchlistItemDto][dto]                                   |
-| `libs/ui/src/lib/services/data.service.ts`                            | Sends the add request.                                                                   | [postWatchlistItem][data]                                       |
-| `libs/common/src/lib/routes/routes.ts`                                | Holds the path and title of the watchlist and create routes.                             | [internalRoutes][route-defs]                                    |
+| File                                                                    | Role                                                                                                                    | Source                                                                  |
+| ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `home-page.routes.ts`                                                   | Nests the create route under the watchlist route.                                                                       | [routes][page-routes]                                                   |
+| `home-watchlist.component.ts`                                           | Loads the list and derives the create and delete permissions. It provides the refresh service.                          | [loadWatchlistData][home], [GfHomeWatchlistComponent][home]             |
+| `home-watchlist.html`                                                   | Shows the add button, which links to the create route.                                                                  | [hasPermissionToCreateWatchlistItem][home]                              |
+| `home-watchlist.service.ts`                                             | Carries the refresh signal from the host to the list.                                                                   | [HomeWatchlistService.triggerRefresh][home-service]                     |
+| `watchlist-dialog-host/watchlist-dialog-host.component.ts`              | Checks the permission, opens the dialog and posts the result.                                                           | [ngOnInit][host], [openDialog][host]                                    |
+| `create-watchlist-item-dialog/create-watchlist-item-dialog.component.ts` | Builds the form and closes the dialog with the chosen asset.                                                            | [createWatchlistItemForm][dialog], [onSubmit][dialog]                   |
+| `create-watchlist-item-dialog/create-watchlist-item-dialog.html`        | Binds the symbol control and the Save, Cancel and Enter handlers.                                                       | [searchSymbol][dialog-html], [onCancel][dialog-html]                    |
+| `create-watchlist-item-dialog/interfaces/interfaces.ts`                 | Types the dialog data and the form.                                                                                     | [CreateWatchlistItemDialogParams][ifaces], [CreateWatchlistItemForm][ifaces] |
+| `user.service.ts`                                                       | Returns the stored user, or fetches it.                                                                                 | [UserService.get][user-service]                                         |
+| `config.ts`                                                             | Holds the default locale.                                                                                               | [DEFAULT_LOCALE][config]                                                |
+| `create-watchlist-item.dto.ts`                                          | Defines the request body.                                                                                               | [CreateWatchlistItemDto][create-dto]                                    |
+| `asset-profile-identifier.interface.ts`                                 | Types the picked asset.                                                                                                 | [AssetProfileIdentifier][ident]                                         |
+| `user.interface.ts`                                                     | Types the user with permissions and scopes.                                                                             | [User][user-iface]                                                      |
+| `permissions.ts`                                                        | Names the permissions and tests one.                                                                                    | [permissions][perms], [hasPermission][perms]                            |
+| `scopes.ts`                                                             | Names the scopes and tests one.                                                                                         | [scopes][scopes-file], [hasScope][scopes-file]                          |
+| `routes.ts`                                                             | Defines the watchlist and create paths.                                                                                 | [internalRoutes][common-routes]                                         |
+| `data.service.ts`                                                       | Posts the new item.                                                                                                     | [DataService.postWatchlistItem][data]                                   |
 
 ## Lifecycle flow
 
-1. The add button links to the create route. The route is a child of the watchlist route, so its component renders in the list's outlet. [hasPermissionToCreateWatchlistItem][list], [routes][routes], [internalRoutes][route-defs]
-2. The host reads the user with `UserService.get`, which returns the cached user unless forced. [ngOnInit][host], [get][user-service]
-3. Without the create permission or without the create scope, the host navigates back and opens no dialog. [ngOnInit][host], [hasPermission][perm], [hasScope][scopes]
-4. Otherwise the host opens the dialog with the device type and the locale, or `DEFAULT_LOCALE`. Width is `100vw` on mobile, else `50rem`. [openDialog][host], [DEFAULT_LOCALE][config]
-5. The dialog builds a group with one control, `searchSymbol`, required and empty. A group validator marks the form incomplete. [createWatchlistItemForm][dialog], [validator][dialog]
-6. The user picks a suggestion. Save is enabled when the form has no `incomplete` error. [searchSymbol][dialog-html], [validator][dialog]
-7. Save calls `onSubmit`, which closes the dialog with the data source and symbol of the pick. [onSubmit][dialog-html], [onSubmit][dialog]
-8. Cancel, Close or any other close gives no result. The host navigates back and sends nothing. [onCancel][dialog], [openDialog][host]
-9. With a data source and a symbol, the host posts them to `/api/v1/watchlist`. [openDialog][host], [postWatchlistItem][data]
-10. On success the host triggers the refresh, then navigates back. The list reloads. [openDialog][host], [triggerRefresh][service], [loadWatchlistData][list]
-11. On error the host navigates back. Nothing reloads. [openDialog][host]
-12. When the route is left, the host closes the dialog. [ngOnDestroy][host]
+1. The create path is a child of the watchlist path, and the host component renders on it. [routes][page-routes] [internalRoutes][common-routes]
+2. The host gets the user from [UserService.get][user-service]. Without the create permission or without the create scope, it navigates back. [ngOnInit][host]
+3. Otherwise it opens the dialog with the device type and the locale, or the default locale. [openDialog][host] [DEFAULT_LOCALE][config]
+4. The dialog builds a form with one required `searchSymbol` control and a group validator. [createWatchlistItemForm][dialog]
+5. The Save button is disabled while the group has the `incomplete` error. [searchSymbol][dialog-html]
+6. On submit the dialog closes with the data source and the symbol. [onSubmit][dialog]
+7. The host reads the close result. Without a data source or a symbol it navigates back. [openDialog][host]
+8. Otherwise it posts the item and then navigates back. [postWatchlistItem][data] [openDialog][host]
+9. On success it first calls the refresh trigger. [HomeWatchlistService.triggerRefresh][home-service]
+10. The list component reloads on each refresh signal. [loadWatchlistData][home]
+11. When the host is destroyed, it closes the dialog. [ngOnDestroy][host]
 
 ## Invariants and gotchas
 
-| ID     | Gotcha                                                                                                                                                       | Source                                                                  |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
-| DEV-01 | Access is checked twice with the same two clauses: the add button and the route host. A change to who can add changes both.                                  | [hasPermissionToCreateWatchlistItem][list], [ngOnInit][host]            |
-| DEV-02 | The group validator always returns an errors object, so the form is never valid. The `keyup.enter` handler needs a valid form and never saves. Save uses `hasError('incomplete')`. | [validator][dialog], [onSubmit][dialog-html] |
-| DEV-03 | `onSubmit` reads the control with optional chaining, so a close can carry undefined values. The host drops any close without both values.                    | [onSubmit][dialog], [openDialog][host]                                  |
-| DEV-04 | The service is provided by the list component. The host shares that instance only because it renders in the list's outlet. Moving the provider breaks the refresh. | [GfHomeWatchlistComponent][list], [triggerRefresh][service]             |
-| DEV-05 | The host stores the dialog reference after opening it. `ngOnDestroy` closes it with optional chaining, so it is safe before the dialog opens.                | [ngOnDestroy][host], [openDialog][host]                                 |
-| DEV-06 | The refresh is triggered before the navigation back, and only on success. An error path neither reloads nor shows a message.                                 | [openDialog][host]                                                      |
-| DEV-07 | `navigateBack` has four callers: missing access in `ngOnInit`, a close without a result, a request error, a request success.                          | [navigateBack][host], [ngOnInit][host], [openDialog][host]              |
-| DEV-08 | The host passes the device type and the locale to the dialog. The dialog class doesn't read them.                                                            | [openDialog][host], [CreateWatchlistItemDialogParams][interfaces]       |
-| DEV-09 | The request body holds only the data source and the symbol. The contract requires a `DataSource` value and a string of limited length. The client checks neither. | [CreateWatchlistItemDto][dto], [postWatchlistItem][data]                |
-| DEV-10 | `loadWatchlistData` has three callers: `ngOnInit`, the `refresh$` subscription in the constructor and `onWatchlistItemDeleted`. A failed load sets an empty list. | [loadWatchlistData][list]                                               |
-| DEV-11 | The access flags are set on each user state change in the constructor. Until a user state arrives, the add button stays hidden.                              | [hasPermissionToCreateWatchlistItem][list]                              |
+| ID     | Gotcha                                                                                                                                  | Source                                                         |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| DEV-01 | The group validator is passed unbound as `this.validator`. It must not read `this`.                                                     | [validator][dialog]                                            |
+| DEV-02 | `onSubmit` reads the control with optional chaining, so it can close with undefined values. The host treats that as a cancel.           | [onSubmit][dialog], [openDialog][host]                         |
+| DEV-03 | `onSubmit` has two callers: the `keyup.enter` binding, guarded by form validity, and `ngSubmit`, which has no guard.                    | [onSubmit][dialog-html]                                        |
+| DEV-04 | Cancel, Close and a backdrop close pass no data. The `= {}` default in the host turns that into a navigate back.                        | [onCancel][dialog-html], [openDialog][host]                    |
+| DEV-05 | The create and delete flags require the permission and the scope. The host redirects when either is missing.                            | [hasPermissionToCreateWatchlistItem][home], [ngOnInit][host]   |
+| DEV-06 | `loadWatchlistData` has three callers: `ngOnInit`, the refresh subscription and `onWatchlistItemDeleted`. A failed load empties the list. | [loadWatchlistData][home]                                   |
+| DEV-07 | The refresh service is provided by the list component. The host gets it only as a child of that route.                                  | [GfHomeWatchlistComponent][home], [routes][page-routes]        |
+| DEV-08 | `UserService.get` returns the stored user unless forced. The host check can run on an older profile.                                    | [UserService.get][user-service]                                |
+| DEV-09 | The dialog is in an overlay, so `ngOnDestroy` closes it. `dialogRef` is unset when the host redirected, so the call is optional.       | [ngOnDestroy][host]                                            |
+| DEV-10 | The request carries only the data source and the symbol. The DTO limits the symbol to 255 characters.                                   | [CreateWatchlistItemDto][create-dto], [AssetProfileIdentifier][ident] |
+| DEV-11 | The user's `permissions` and `scopes` are plain string lists. The helpers test membership only.                                         | [User][user-iface], [hasPermission][perms], [hasScope][scopes-file] |
 
 ## Tests
 
-None. No spec file exists under `home-watchlist/`, and none exists for `CreateWatchlistItemDto`.
+No spec file covers the list component, the host, the dialog or the data service call. `libs/common/src/lib/scopes.spec.ts` mentions the watchlist scopes.
 
+[common-routes]: ../../libs/common/src/lib/routes/routes.ts
 [config]: ../../libs/common/src/lib/config.ts
+[create-dto]: ../../libs/common/src/lib/dtos/create-watchlist-item.dto.ts
 [data]: ../../libs/ui/src/lib/services/data.service.ts
 [dialog]: ../../apps/client/src/app/components/home-watchlist/create-watchlist-item-dialog/create-watchlist-item-dialog.component.ts
 [dialog-html]: ../../apps/client/src/app/components/home-watchlist/create-watchlist-item-dialog/create-watchlist-item-dialog.html
-[dto]: ../../libs/common/src/lib/dtos/create-watchlist-item.dto.ts
+[home]: ../../apps/client/src/app/components/home-watchlist/home-watchlist.component.ts
+[home-service]: ../../apps/client/src/app/components/home-watchlist/home-watchlist.service.ts
 [host]: ../../apps/client/src/app/components/home-watchlist/watchlist-dialog-host/watchlist-dialog-host.component.ts
-[interfaces]: ../../apps/client/src/app/components/home-watchlist/create-watchlist-item-dialog/interfaces/interfaces.ts
-[list]: ../../apps/client/src/app/components/home-watchlist/home-watchlist.component.ts
-[perm]: ../../libs/common/src/lib/permissions.ts
-[route-defs]: ../../libs/common/src/lib/routes/routes.ts
-[routes]: ../../apps/client/src/app/pages/home/home-page.routes.ts
-[scopes]: ../../libs/common/src/lib/scopes.ts
-[service]: ../../apps/client/src/app/components/home-watchlist/home-watchlist.service.ts
+[ident]: ../../libs/common/src/lib/interfaces/asset-profile-identifier.interface.ts
+[ifaces]: ../../apps/client/src/app/components/home-watchlist/create-watchlist-item-dialog/interfaces/interfaces.ts
+[page-routes]: ../../apps/client/src/app/pages/home/home-page.routes.ts
+[perms]: ../../libs/common/src/lib/permissions.ts
+[scopes-file]: ../../libs/common/src/lib/scopes.ts
+[user-iface]: ../../libs/common/src/lib/interfaces/user.interface.ts
 [user-service]: ../../apps/client/src/app/services/user/user.service.ts

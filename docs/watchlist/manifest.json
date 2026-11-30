@@ -25,8 +25,8 @@
     "docs/doc-rules.md"
   ],
   "recorded": {
-    "promptHash": null,
-    "sourceHash": null,
-    "verifiedCommit": null
+    "promptHash": "f748d8cfd2454b1932887bce7d4bd645b8908b1315016bda86e7ef76003b8050",
+    "sourceHash": "e291c80b7869652b59657d03dabee1418f4b029cef0773fccbfe002a72ffa391",
+    "verifiedCommit": "59dc5d34eaf3137ba457f9edbabc1e7f564e2a6d"
   }
 }
