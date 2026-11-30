@@ -1,0 +1,782 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta content="width=device-width, initial-scale=1" name="viewport" />
+    <title>Docs that follow the code</title>
+    <style>
+      :root {
+        --bg: #0b0b0c;
+        --slide: #141416;
+        --ink: #ededed;
+        --muted: #8b8b90;
+        --line: #2a2a2e;
+        --accent: #5fa8ff;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html,
+      body {
+        height: 100%;
+        background: var(--bg);
+      }
+      body {
+        font-family:
+          -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial,
+          sans-serif;
+        color: var(--ink);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .slide {
+        width: 1280px;
+        height: 720px;
+        background: var(--slide);
+        padding: 64px 88px;
+        display: none;
+        flex-direction: column;
+        position: relative;
+        transform-origin: center center;
+      }
+      .slide.active {
+        display: flex;
+      }
+      .kicker {
+        font-size: 14px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin-bottom: 14px;
+      }
+      h1 {
+        font-size: 52px;
+        line-height: 1.1;
+        font-weight: 650;
+        letter-spacing: -0.01em;
+      }
+      .notes {
+        display: none;
+      }
+
+      /* problem */
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 48px;
+        margin-top: auto;
+        margin-bottom: auto;
+      }
+      .stats b {
+        display: block;
+        font-size: 64px;
+        font-weight: 650;
+        line-height: 1;
+        margin-bottom: 14px;
+      }
+      .stats span {
+        font-size: 22px;
+        color: var(--muted);
+      }
+      .goal {
+        font-size: 30px;
+        border-top: 1px solid var(--line);
+        padding-top: 28px;
+      }
+      .goal em {
+        font-style: normal;
+        color: var(--accent);
+      }
+
+      /* screenshots */
+      .shots {
+        display: flex;
+        flex-direction: column;
+        gap: 22px;
+        margin-top: auto;
+        margin-bottom: auto;
+      }
+      .shot {
+        display: flex;
+        align-items: center;
+        gap: 28px;
+      }
+      .shot .n {
+        width: 28px;
+        font-size: 22px;
+        color: var(--muted);
+        text-align: right;
+      }
+      .shot img {
+        display: block;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+      }
+
+      .toc {
+        margin: auto 0;
+        display: flex;
+        flex-direction: column;
+      }
+      .toc div {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        padding: 16px 0;
+        border-bottom: 1px solid var(--line);
+        font-size: 28px;
+        color: var(--muted);
+      }
+      .toc div:first-child {
+        border-top: 1px solid var(--line);
+      }
+      .toc i {
+        font-style: normal;
+        font-size: 20px;
+      }
+      .toc .hl span {
+        color: var(--ink);
+      }
+      .toc .hl span::before {
+        content: '';
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--accent);
+        margin: 0 14px 4px 0;
+      }
+      .toc div:not(.hl) span {
+        padding-left: 22px;
+      }
+      .toc.plain span {
+        color: var(--ink);
+        padding-left: 0 !important;
+      }
+
+      .mark {
+        position: relative;
+        margin: auto 0;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        overflow: hidden;
+      }
+      .mark img {
+        width: 100%;
+        display: block;
+      }
+      .mark i {
+        position: absolute;
+        left: 0;
+        right: 0;
+        height: 24%;
+        background: rgba(95, 168, 255, 0.16);
+        border-left: 4px solid var(--accent);
+      }
+      .mark.old i {
+        background: rgba(255, 255, 255, 0.05);
+        border-left-color: var(--muted);
+      }
+      .stack {
+        margin: auto 0;
+      }
+      .stack .mark {
+        margin: 0 0 28px;
+      }
+      .stack span {
+        display: block;
+        font-size: 14px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin-bottom: 12px;
+      }
+
+      .ba {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 40px;
+        margin: auto 0;
+        align-items: start;
+      }
+      .ba span {
+        display: block;
+        font-size: 14px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin-bottom: 12px;
+      }
+      .ba img {
+        width: 100%;
+        display: block;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+      }
+
+      .vs {
+        display: flex;
+        flex-direction: column;
+        gap: 40px;
+        margin: auto 0;
+      }
+      .vs span {
+        display: block;
+        font-size: 14px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin-bottom: 14px;
+      }
+      .vs blockquote {
+        font-size: 34px;
+        line-height: 1.3;
+        border-left: 4px solid var(--accent);
+        padding-left: 24px;
+      }
+      .vs img {
+        display: block;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+      }
+
+      /* the doc follows */
+      .head {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 32px;
+      }
+      .tag {
+        font-size: 22px;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      .tag em {
+        font-style: normal;
+        color: var(--accent);
+      }
+      .follow {
+        margin: auto 0;
+      }
+      .follow .label {
+        margin: 0 0 10px;
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: 64px 1fr;
+        gap: 16px;
+        align-items: center;
+        margin-bottom: 10px;
+      }
+      .pair span {
+        font-size: 14px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      .pair .mark {
+        margin: 0;
+      }
+      .follow .pair + .label {
+        margin-top: 22px;
+      }
+      .fields {
+        display: grid;
+        grid-template-columns: 1fr 40px 1fr;
+        gap: 16px;
+        align-items: start;
+        padding-left: 80px;
+      }
+      .fields img {
+        width: 100%;
+        display: block;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+      }
+      .fields .to {
+        align-self: center;
+        text-align: center;
+        font-size: 28px;
+        color: var(--muted);
+      }
+
+      /* proposal flow */
+      .flow {
+        display: flex;
+        align-items: stretch;
+      }
+      .flow div {
+        flex: 1;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 18px 20px;
+        font-size: 22px;
+        line-height: 1.3;
+      }
+      .flow div.ai {
+        border-color: var(--accent);
+      }
+      .flow .arr {
+        flex: 0 0 44px;
+        border: 0;
+        padding: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--muted);
+        font-size: 24px;
+      }
+
+      /* cost */
+      .rows {
+        display: flex;
+        flex-direction: column;
+        margin: auto 0;
+      }
+      .rows div {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        padding: 20px 0;
+        border-bottom: 1px solid var(--line);
+      }
+      .rows div:first-child {
+        border-top: 1px solid var(--line);
+      }
+      .rows span {
+        font-size: 26px;
+      }
+      .rows b {
+        font-size: 40px;
+        font-weight: 650;
+      }
+
+      /* two columns */
+      .grid2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 56px;
+        margin: auto 0;
+        align-items: start;
+      }
+      .label {
+        font-size: 14px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin-bottom: 14px;
+      }
+      .grid2 blockquote {
+        font-size: 26px;
+        line-height: 1.3;
+        border-left: 4px solid var(--accent);
+        padding-left: 20px;
+        margin-bottom: 24px;
+      }
+      .grid2 img {
+        width: 100%;
+        display: block;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+      }
+      ul {
+        list-style: none;
+      }
+      li {
+        font-size: 22px;
+        line-height: 1.3;
+        padding: 12px 0;
+        border-bottom: 1px solid var(--line);
+      }
+      li:first-child {
+        border-top: 1px solid var(--line);
+      }
+      li i {
+        font-style: normal;
+        color: var(--muted);
+      }
+
+      .docflow {
+        width: 100%;
+        display: block;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        margin: auto 0 18px;
+      }
+      .docfields {
+        width: 560px;
+        display: block;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        margin-bottom: auto;
+      }
+
+      @media print {
+        @page {
+          size: 1280px 720px;
+          margin: 0;
+        }
+        html,
+        body {
+          display: block;
+          height: auto;
+        }
+        .slide {
+          display: flex !important;
+          transform: none !important;
+          page-break-after: always;
+          break-after: page;
+        }
+        * {
+          -webkit-print-color-adjust: exact;
+          print-color-adjust: exact;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <section class="slide">
+      <div class="kicker">The problem</div>
+      <h1>Docs go stale</h1>
+
+      <div class="stats">
+        <div><b>Weeks</b><span>to onboard a developer</span></div>
+        <div><b>Daily</b><span>questions to developers</span></div>
+        <div><b>Twice</b><span>written, twice out of date</span></div>
+      </div>
+
+      <div class="flow">
+        <div>Developer changes a feature</div>
+        <div class="arr">→</div>
+        <div class="ai">AI updates its doc in the same pull request</div>
+        <div class="arr">→</div>
+        <div>Reviewed with the code</div>
+      </div>
+
+      <aside class="notes">
+        New developers take weeks to become productive. The analyst asks
+        developers how features work every day. Docs were written by hand twice,
+        and both times went out of date within two months. Proposal: nobody has
+        to remember to update the docs. When a developer changes a feature, the
+        AI updates that feature's doc in the same pull request, and the code
+        reviewer sees both. Setup per feature: one small file that says where
+        its code starts.
+      </aside>
+    </section>
+
+    <section class="slide">
+      <div class="kicker">Context</div>
+      <h1>Ghostfolio · Watchlist</h1>
+
+      <div class="shots">
+        <div class="shot">
+          <span class="n">1</span
+          ><img
+            alt="Empty watchlist"
+            src="img/before-01-watchlist-empty.jpg"
+            style="width: 600px"
+          />
+        </div>
+        <div class="shot">
+          <span class="n">2</span
+          ><img
+            alt="Add dialog with one field"
+            src="img/before-02-add-dialog.jpg"
+            style="width: 500px"
+          />
+        </div>
+        <div class="shot">
+          <span class="n">3</span
+          ><img
+            alt="Watchlist showing Apple"
+            src="img/before-04-watchlist-one-item.jpg"
+            style="width: 600px"
+          />
+        </div>
+      </div>
+
+      <aside class="notes">
+        Ghostfolio is an open-source investment tracker. The feature: adding an
+        asset to the watchlist. 1. The watchlist starts empty. 2. The add dialog
+        has one field: name, symbol or ISIN. 3. The asset appears in the list.
+        These slides are context for the interview. A real client already knows
+        their app.
+      </aside>
+    </section>
+
+    <section class="slide">
+      <div class="kicker">Context</div>
+      <h1>Inside the analyst doc</h1>
+
+      <div class="toc">
+        <div><span>What this screen does</span><i>summary</i></div>
+        <div class="hl"><span>Flow</span><i>7 steps · 5 branches</i></div>
+        <div class="hl"><span>Which fields apply</span><i>1 field</i></div>
+        <div><span>Rules</span><i>14 · each linked to code</i></div>
+        <div><span>Behaviour to confirm</span><i>3 open questions</i></div>
+        <div><span>Not covered here</span><i>3 items</i></div>
+      </div>
+
+      <aside class="notes">
+        One file per feature, the same sections every time. Summary of the
+        screen. The flow: main steps, then branches for when something goes
+        differently. Fields on the form. Rules: each a single sentence with an
+        ID and a link to the code it came from. Behaviour to confirm: things the
+        AI found in the code but could not decide were intended. A person
+        answers them. Not covered here: what the doc deliberately leaves out, so
+        nobody assumes it is missing by mistake. Highlighted: the two sections
+        on the next slide.
+      </aside>
+    </section>
+
+    <section class="slide">
+      <div class="kicker">Context</div>
+      <h1>The analyst doc</h1>
+
+      <img
+        alt="Analyst doc: main flow, steps 1 to 7"
+        class="docflow"
+        src="img/before-doc-flow.png"
+      />
+      <img
+        alt="Analyst doc: fields table with one row"
+        class="docfields"
+        src="img/before-doc-fields.png"
+      />
+
+      <aside class="notes">
+        Written by the AI from the code. The steps a user takes, plus what
+        happens when something goes differently: no permission, cancel, a failed
+        save. Which fields the form has. Today there is one. Each step names its
+        rules, such as ACT-08. Each rule links to the code it came from, so
+        anyone can check it.
+      </aside>
+    </section>
+
+    <section class="slide">
+      <div class="kicker">The change</div>
+      <h1>A developer adds two fields</h1>
+
+      <div class="shots">
+        <div class="shot">
+          <img
+            alt="Add dialog with name, target price and note"
+            src="img/after-03-add-dialog-filled.jpg"
+            style="width: 500px"
+          />
+        </div>
+        <div class="shot">
+          <img
+            alt="Watchlist showing Apple with a target price"
+            src="img/after-04-watchlist-one-item.jpg"
+            style="width: 600px"
+          />
+        </div>
+      </div>
+
+      <aside class="notes">
+        A developer adds Target price and Note to the dialog. The list gets a
+        Target price column and a note icon. They open a pull request as usual.
+        Nothing about their process changes, and nobody asks them to touch the
+        docs.
+      </aside>
+    </section>
+
+    <section class="slide">
+      <div class="kicker">The change</div>
+      <div class="head">
+        <h1>The doc follows</h1>
+        <div class="tag">Same pull request · <em>$0.93</em> · nobody asked</div>
+      </div>
+
+      <div class="follow">
+        <div class="label">Flow · steps 4–7</div>
+        <div class="pair">
+          <span>Before</span>
+          <div class="mark old">
+            <img
+              alt="Flow steps 4 to 7 before the change"
+              src="img/before-doc-flow-4-7.png"
+            />
+            <i style="top: 1%"></i><i style="top: 50.5%"></i
+            ><i style="top: 75.5%"></i>
+          </div>
+        </div>
+        <div class="pair">
+          <span>After</span>
+          <div class="mark">
+            <img
+              alt="Flow steps 4 to 7 after the change: target price and note added"
+              src="img/after-doc-flow-4-7.png"
+            />
+            <i style="top: 1%"></i><i style="top: 50.5%"></i
+            ><i style="top: 75.5%"></i>
+          </div>
+        </div>
+
+        <div class="label">Fields · 1 → 3</div>
+        <div class="fields">
+          <img
+            alt="Fields table with one row"
+            src="img/before-doc-fields-table.png"
+          />
+          <div class="to">→</div>
+          <img
+            alt="Fields table with three rows"
+            src="img/after-doc-fields.png"
+          />
+        </div>
+      </div>
+
+      <aside class="notes">
+        The workflow sees the feature's code changed and updates the doc in the
+        same pull request. Flow: steps 4, 6 and 7 now mention target price and
+        note. The failure branch now also covers "already on the watchlist".
+        Fields: the table picks up both new fields, each linked to the code that
+        defines it. The rest of the doc: 3 flow steps and 1 branch updated,
+        rules 14 → 18 with 3 rewritten. The summary, open questions and "not
+        covered" list are unchanged. Four new rules: target price must be above
+        0, text the number field can't read is invalid, note is optional up to
+        500 characters, the list shows note and target price. The bot also wrote
+        a comment on the pull request listing every change and what it left out.
+        Cost: $0.93 API-equivalent for the whole update.
+      </aside>
+    </section>
+
+    <section class="slide">
+      <div class="kicker">Cost</div>
+      <h1>You pay only when a feature changes</h1>
+
+      <div class="rows">
+        <div><span>Code outside the feature changes</span><b>$0</b></div>
+        <div><span>Feature changes, doc updated</span><b>$0.15 – $0.93</b></div>
+        <div>
+          <span>New feature, doc written from scratch</span><b>$0.33 – $0.43</b>
+        </div>
+      </div>
+
+      <div class="goal">
+        One developer interruption, 15 min: <em>about £15</em>
+      </div>
+
+      <aside class="notes">
+        Measured on the demo, API-equivalent prices as Claude Code reports them.
+        $0.15 and $0.93 are PRs #42 and #46. $0.33 to $0.43 are the first full
+        writes, PRs #39 and #40. A pull request that doesn't touch the feature's
+        code stops after a free check. The comparison is an assumption: a
+        developer at about £60 an hour answering one analyst question. Ask them
+        for their real rate and how many questions a week.
+      </aside>
+    </section>
+
+    <section class="slide">
+      <div class="kicker">Risks</div>
+      <h1>It makes mistakes. They're checkable.</h1>
+
+      <div class="grid2">
+        <div>
+          <div class="label">The doc says</div>
+          <blockquote>“The list shows each note and target price.”</blockquote>
+          <div class="label">The app shows</div>
+          <img
+            alt="Watchlist row: the note appears only as a tooltip on an icon"
+            src="img/after-05-note-tooltip.jpg"
+          />
+        </div>
+        <ul>
+          <li>Every rule links to its code</li>
+          <li>A script checks every quoted line</li>
+          <li>Unsure? It asks instead of guessing</li>
+          <li>Reviewed with the code, same pull request</li>
+        </ul>
+      </div>
+
+      <aside class="notes">
+        From the change we just saw. The doc says the list shows each note. It
+        shows an icon, and the note appears only on hover. Second error in the
+        same update: rule ACT-18 links to the delete handler, not the code that
+        shows the columns. Early on, the AI cited code that existed but didn't
+        prove the claim: it pointed at the wrong function. Now every citation
+        carries a word-for-word copy of the code it relies on, and a script
+        checks that copy is really there. When it isn't, the AI gets the problem
+        back and fixes it. PR #46 shows that happening. What the script can't
+        catch is a wrong reading of the right code, like the note above. When
+        the AI can't tell whether behaviour is intended, it writes a question
+        for the analyst instead of a guess. The doc change lands in the same
+        pull request, so the code reviewer sees both. There is no automated
+        reviewer in this version.
+      </aside>
+    </section>
+
+    <section class="slide">
+      <div class="kicker">Risks</div>
+      <h1>Safe, and still a proof of concept</h1>
+
+      <div class="grid2">
+        <div>
+          <div class="label">Your data</div>
+          <ul>
+            <li>Only source code leaves</li>
+            <li>No customer data</li>
+            <li>The key is a repository secret</li>
+            <li>Outside contributors can't use it</li>
+          </ul>
+        </div>
+        <div>
+          <div class="label">Tested so far</div>
+          <ul>
+            <li>1 feature · 2 changes</li>
+            <li>Error rate <i>not measured yet</i></li>
+            <li>Automated reviewer <i>not in this version</i></li>
+            <li>Developer doc <i>sample too small</i></li>
+          </ul>
+        </div>
+      </div>
+
+      <aside class="notes">
+        Data: the AI reads source code only, sent to Anthropic under the same
+        terms as Claude Code. No customer data, it works on the repository, not
+        on production. The access key is a repository secret, and GitHub
+        withholds it from pull requests by outside contributors, so they can't
+        trigger a paid run. Limits: it works end to end on one feature and two
+        real changes. That's evidence it works, not proof it scales. An earlier
+        version, on a different feature, had an automated reviewer. One review
+        pass found 48 to 61% of the real errors; three passes together found
+        82%. The current version hasn't been measured. Early tests showed the
+        developer doc adds little over reading the code directly. Too few
+        questions to decide whether to drop it.
+      </aside>
+    </section>
+
+    <script>
+      const slides = [...document.querySelectorAll('.slide')];
+      let i = Math.max(
+        0,
+        Math.min(
+          slides.length - 1,
+          (parseInt(location.hash.slice(1), 10) || 1) - 1
+        )
+      );
+      function fit() {
+        const s = Math.min(innerWidth / 1280, innerHeight / 720) * 0.96;
+        slides.forEach((el) => (el.style.transform = `scale(${s})`));
+      }
+      function show(n) {
+        i = Math.max(0, Math.min(slides.length - 1, n));
+        slides.forEach((el, k) => el.classList.toggle('active', k === i));
+        history.replaceState(null, '', '#' + (i + 1));
+      }
+      addEventListener('keydown', (e) => {
+        if (['ArrowRight', 'PageDown', ' '].includes(e.key)) show(i + 1);
+        if (['ArrowLeft', 'PageUp'].includes(e.key)) show(i - 1);
+      });
+      addEventListener('resize', fit);
+      fit();
+      show(i);
+    </script>
+  </body>
+</html>
