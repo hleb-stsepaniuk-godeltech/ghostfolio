@@ -22,7 +22,7 @@ The user adds an asset to their watchlist by searching for it and saving it. The
 
 **5b. The user presses Enter.** The dialog submits only when the form reports itself valid. [ACT-07, Q-03] Continues at step 6.
 
-**6a. Adding the asset fails.** The user returns to the Watchlist screen, and the list is not reloaded. [ACT-11, Q-02] The flow ends.
+**6a. Adding the asset fails.** A message says the asset could not be added. The user returns to the Watchlist screen, and the list is not reloaded. [ACT-11, Q-02] The flow ends.
 
 ## Which fields apply
 
@@ -46,7 +46,7 @@ Legend: required means shown, and the form can't be saved while it's empty.
 | ACT-08 | Saving closes the dialog and hands back the data source and symbol of the chosen asset.               | [onSubmit][dialogHtml] [onSubmit][dialog] |
 | ACT-09 | After the dialog closes with an asset, the app sends a request to add it.                             | [openDialog][host] |
 | ACT-10 | After a successful add, the watchlist reloads and the user returns to the Watchlist screen.           | [openDialog][host] [GfHomeWatchlistComponent.constructor][watchlist] |
-| ACT-11 | After a failed add, the user returns to the Watchlist screen.                                         | [openDialog][host] |
+| ACT-11 | After a failed add, a message shows for 3 seconds and the user returns to the Watchlist screen.       | [openDialog][host] |
 | ACT-12 | Closing the dialog without an asset adds nothing and returns the user to the Watchlist screen.        | [onCancel][dialog] [openDialog][host] |
 | ACT-13 | The left button reads Cancel once the form has been edited, and Close before that.                    | [onCancel][dialogHtml] |
 | ACT-14 | Leaving the page closes the dialog if it is still open.                                               | [ngOnDestroy][host] |
@@ -56,7 +56,7 @@ Legend: required means shown, and the form can't be saved while it's empty.
 | ID   | Behaviour                                                                                                    | Source |
 | ---- | ------------------------------------------------------------------------------------------------------------ | ------ |
 | Q-01 | A user without permission is sent back to the Watchlist screen with no message. Confirm this is intended.    | [ngOnInit][host] |
-| Q-02 | A failed add shows no message and sends the user back to the list. Confirm this is intended.                 | [openDialog][host] |
+| Q-02 | Resolved: A failed add shows a message for 3 seconds and sends the user back to the list.                    | [openDialog][host] |
 | Q-03 | The form check returns a result object when complete as well as when incomplete. Confirm that Enter submits. | [onSubmit][dialogHtml] [validator][dialog] |
 
 ## Not covered here

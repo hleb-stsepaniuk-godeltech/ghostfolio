@@ -19,7 +19,7 @@ No dialog opens. The user is sent back to the Watchlist page, with no message. D
 One field, Name, symbol or ISIN, with search suggestions. Save stays disabled until a suggestion with a data source and a symbol is picked. Typing text without picking leaves it disabled. Decided by `searchSymbol` in `create-watchlist-item-dialog.html` and `GfCreateWatchlistItemDialogComponent.validator`. What the search offers is decided by the symbol autocomplete component, outside the source set.
 
 **A5. What happens when the symbol is unknown or can't be added?**
-On the client, a symbol that search doesn't offer can't be picked, so it can't be saved (A4). When the server rejects the request, the user is sent back to the Watchlist page with no message and the list isn't reloaded. Decided by the `error` callback in `GfWatchlistDialogHostComponent.openDialog`. Why the server rejects, such as an asset without a currency, is out of scope.
+On the client, a symbol that search doesn't offer can't be picked, so it can't be saved (A4). When the server rejects the request, an error message appears, the user is sent back to the Watchlist page and the list isn't reloaded. Decided by the `error` callback in `GfWatchlistDialogHostComponent.openDialog`. Why the server rejects, such as an asset without a currency, is out of scope.
 
 **A6. What does the user see after saving?**
 The dialog closes, the item is sent, and on success the watchlist reloads and the user is back on the Watchlist page. Decided by `GfWatchlistDialogHostComponent.openDialog` (`triggerRefresh`, `navigateBack`) and the `refresh$` subscription in the `GfHomeWatchlistComponent` constructor.

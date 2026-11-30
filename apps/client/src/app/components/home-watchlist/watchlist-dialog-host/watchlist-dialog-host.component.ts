@@ -16,7 +16,9 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router } from '@angular/router';
+import ms from 'ms';
 import { DeviceDetectorService } from 'ngx-device-detector';
 
 import { GfCreateWatchlistItemDialogComponent } from '../create-watchlist-item-dialog/create-watchlist-item-dialog.component';
@@ -37,6 +39,7 @@ export class GfWatchlistDialogHostComponent implements OnDestroy, OnInit {
   private readonly dialog = inject(MatDialog);
   private readonly homeWatchlistService = inject(HomeWatchlistService);
   private readonly router = inject(Router);
+  private readonly snackBar = inject(MatSnackBar);
   private readonly userService = inject(UserService);
 
   public ngOnInit() {
@@ -101,6 +104,14 @@ export class GfWatchlistDialogHostComponent implements OnDestroy, OnInit {
           .pipe(takeUntilDestroyed(this.destroyRef))
           .subscribe({
             error: () => {
+              this.snackBar.open(
+                $localize`Could not add the asset to the watchlist`,
+                undefined,
+                {
+                  duration: ms('3 seconds')
+                }
+              );
+
               this.navigateBack();
             },
             next: () => {
