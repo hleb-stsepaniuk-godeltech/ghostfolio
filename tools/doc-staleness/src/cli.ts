@@ -28,7 +28,8 @@ import {
   loadRegenConfig,
   parseClaudeOutput,
   regenPlan,
-  runPasses
+  runPasses,
+  type PermissionDenial
 } from './regen.ts';
 import { createFsRepo, REPO_ROOT } from './repo.ts';
 import {
@@ -201,7 +202,7 @@ interface ClaudeOutput {
   api_error_status?: number;
   api_error_type?: string;
   is_error?: boolean;
-  permission_denials?: { tool_name?: string }[];
+  permission_denials?: PermissionDenial[];
   result?: string;
   duration_ms?: number;
   // Per model: tokens summed over turns, and the context window
@@ -382,7 +383,10 @@ function parseReviewArgs(args: string[]) {
   return { id, options };
 }
 
-function getReviewItems(id: string | undefined, { full, since }: ReviewOptions) {
+function getReviewItems(
+  id: string | undefined,
+  { full, since }: ReviewOptions
+) {
   const { manifest } = getManifest(id);
 
   return reviewItems(
