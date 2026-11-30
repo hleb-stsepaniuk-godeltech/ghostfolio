@@ -44,7 +44,7 @@ Update mode: edit the existing docs in place, with Edit, never Write.
 4. Adding or removing a main-flow step renumbers every branch label and every reference in the same edit. List each one under Renumbered.
 5. A change that affects no claim, such as a comment or formatting change, leaves every doc as it is. Say so in Notes.
 
-Before writing a field matrix cell, find three things in the code: the starting value per mode, what the type sets, and the template wrapper that shows or hides the field. Write the cell from all three.
+Before writing a field matrix cell, find two things in the code: the starting value per mode, and the template wrapper that shows or hides the field. Write the cell from both.
 
 Write only the doc paths in the plan. Never edit code, the manifest or the rules, and never run `record`.
 
