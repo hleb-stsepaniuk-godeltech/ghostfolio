@@ -13,9 +13,10 @@ This file is not in the manifest and is never regenerated.
 | 3   | $1.78 | passed on the 3rd self-check | 1 wrong, 2 weak, all in the developer doc | Rule: search every place that changes a control before calling it "always"                                            |
 | 4   | $1.17 | passed on the 2nd self-check | 5, all in the analyst doc                 | Verify moved to a second run that the runner starts (#21)                                                             |
 | 5   | $1.80 | passed after the verify pass | 36 real, 6 of them borderline             | Scratch deletes the docs first. `check` fails a flow block with no rows. Four rules, see below                        |
-| 6   | $2.60 | passed after the verify pass | 35 real, 11 of them borderline            | None. Run 6 is the shipped version.                                                                                   |
+| 6   | $2.60 | passed after the verify pass | 35 real, 11 of them borderline            | Citations become `[symbol][label]` links, fragments dropped (#25)                                                     |
+| 7   | $1.52 | passed after the verify pass | 46 real, 8 of them borderline             | None yet. Run 7 is the shipped version.                                                                               |
 
-`check` passed every time. Through run 4 it only proved that each citation resolves and that each sentence is short enough, and none of the errors below were caught by it. Runs 5 and 6 cost the write pass plus the verify pass. The Opus review cost another $2.29 and $1.88.
+`check` passed every time. Through run 4 it only proved that each citation resolves and that each sentence is short enough, and none of the errors below were caught by it. Runs 5 to 7 cost the write pass plus the verify pass. The Opus review cost another $2.29, $1.88 and $1.84. Run 7 ran in CI on #25.
 
 ## What went wrong
 
@@ -86,20 +87,37 @@ No run tested the three changes drafted for that loop, so they were reverted:
 2. A step that says a field is hidden names a row that says so.
 3. The rows the cover pass adds go through the verify steps too.
 
+## Run 7: link citations (#25)
+
+Citations changed from a path, a symbol and a quoted fragment to a link, `[ngOnInit][host]`, with the path defined once at the end of the doc. The rows read better. The quoted fragment used to force the writer to find the line that shows the claim. Without it, the writer often links the wrong symbol. The flag labels are in `run-7/labels.json`, next to the review's JSON and log.
+
+### The obvious symbol instead of the deciding one
+
+12 of the 46 issues link a symbol that resolves but does not decide the claim. The pattern is the callee instead of the caller:
+
+- Six analyst rows cite `[onSubmit][dialog-html]` for what the save sends. That resolves to the template's form element. The component's `onSubmit` builds the request.
+- Three developer steps cite a `DataService` method that only sends the HTTP call. The host's `ngOnInit` or `openDialog`, or the dialog's `ngOnInit`, decides when it is called and what happens after. A fourth cites the helpers `isWriteRestricted` and `hasPermission` instead of the check in the host's `ngOnInit` that calls them.
+- Fee, Interest and Liability say "It has no asset" and cite the type option, which holds only the description.
+
+Another 10 link one symbol where two decide the claim. Five matrix rows cite only the template control, which shows whether the field is hidden but not the value the type subscription sets.
+
+Run 6 had 15 citation issues, 2 of them fragment drift. Run 7 has 22. I think the quoted fragment held some of these off, because a quote from the callee showed at a glance that it proved nothing. It didn't stop all of them: run 6 cited `DataService.postActivity` with its URL for a Map role.
+
+### The rest
+
+24 issues are not about citations, against 20 in run 6. Run 7 is also longer, 296 lines against 250.
+
+- 6 flow steps claim more than their rows. "The fields match Buy" names three of the rows it means.
+- 6 behaviour claims leave out a case or contradict the code. Branch 9a says the fields show a message. The template has no `mat-error`, so they show none, and Q-04 says so.
+- 5 subscription paths are missed. The type subscription runs on open in clone and update mode. It sets Unit Price to 0 for a cloned Fee, and Fee to 0 for an updated Interest, Liability or manually sourced Buy.
+- 4 claims rest on code outside the source set without saying so, such as the HTTP interceptor's error snackbar.
+- 1 matrix footnote, 1 claim that rests on a comment, and 3 behaviour-to-confirm rows that ask nothing.
+
+Three flags are not real. Two repeat spike-20's K12, one repeats K01.
+
 ## Known errors in the shipped docs
 
-The shipped docs are run 6. Its review found 35 real issues, all open. `verify-21/run-6-labels.json` lists each one by flag. By kind:
-
-- 9 citations that show one part of a claim, such as one branch of four types or one clause of a condition.
-- 9 claims about behaviour that leave out a case. Footnote 4 says a clone starts Unit Price with the source value, where the host sets it to null.
-- 5 flow steps that claim more than their rows, mostly "hidden" backed by a row that only states the value.
-- 4 Map roles that cite one line for several jobs.
-- 3 matrix cells that depend on the mode and carry no footnote.
-- 2 type rows whose longer fragment no longer shows the claim.
-- 2 claims that rest on a code comment.
-- 1 missed subscription path. A symbol pick that makes a Buy Manual leaves Update Cash Balance enabled.
-
-They stay unfixed because the docs get no hand edits.
+The shipped docs are run 7. Its review found 46 real issues, all open. `run-7/labels.json` lists each one by flag. They stay unfixed because the docs get no hand edits.
 
 ## What this means for the pipeline
 
@@ -108,3 +126,4 @@ They stay unfixed because the docs get no hand edits.
 - More rule text fixes the kind of error it names and little else. A rule that `check` enforces holds in every run.
 - A scratch rewrite throws away what a review found. A pass that fixes the flagged rows in place would carry the review into the next doc.
 - Errors caused by the rules look the same in the output as model errors. Two of run 1's six came from the legend.
+- Readable citations cost accuracy. Without the fragment, `check` can only prove that the symbol exists, and the writer often links the callee. `check` cannot tell the caller from the callee, so I think the fix is a prompt rule for it, or the review flags fed into a pass that fixes the rows in place.
