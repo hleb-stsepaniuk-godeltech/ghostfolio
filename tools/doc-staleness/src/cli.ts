@@ -1,5 +1,16 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  closeSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -13,16 +24,22 @@ import {
 import { changedFiles, changesSince, headCommit, sourceDiff } from './git.ts';
 import { findManifests, saveManifest } from './manifest.ts';
 import {
+  buildRegenInput,
   claudeArgs,
   claudeEnv,
+  docFiles,
   loadRegenConfig,
+  parseStream,
   regenDocs,
   regenPlan,
-  type ClaudeRun
+  runTimeout,
+  type ClaudeRun,
+  type RegenPlan
 } from './regen.ts';
 import { createFsRepo, REPO_ROOT } from './repo.ts';
 import { buildSite } from './site.ts';
 import { computeSourceSet, describeSourceSet } from './source-set.ts';
+import { copyDocsBack, writeWorkDir } from './workdir.ts';
 
 const USAGE = `Usage: node tools/doc-staleness/src/cli.ts <command>
 
@@ -35,7 +52,10 @@ const USAGE = `Usage: node tools/doc-staleness/src/cli.ts <command>
   plan [id]                       what regen must do, as JSON. Without an id,
                                   a list with the plan of every doc
   diff <id>                       the source-set diff an update run reads
-  regen <id>                      run /regen-docs headless, then check the docs
+  regen <id>                      write the docs headless, check them and send
+                                  the problems back, at most 3 times. Logs
+                                  every turn to $DOC_REGEN_LOG_DIR, the temp
+                                  dir by default
   ci --out <file> --comment <file>
                                   check every doc, regen the stale ones and
                                   record them when all pass, exit 1 otherwise.
@@ -48,9 +68,12 @@ const USAGE = `Usage: node tools/doc-staleness/src/cli.ts <command>
 
 class UsageError extends Error {}
 
-// A scratch regen takes about 10 minutes. A hung run must not block CI
+// A scratch write takes about 10 minutes. A hung run must not block CI
 // forever.
 const CLAUDE_TIMEOUT_MS = 45 * 60 * 1000;
+// Every round of one regen, the write and its send-backs. It stays under
+// the docs job's 60 minutes, so the tool still reports and its log uploads.
+const REGEN_BUDGET_MS = 50 * 60 * 1000;
 
 function getManifest(id: string | undefined) {
   if (!id) {
@@ -130,27 +153,33 @@ function plan([id]: string[]) {
   return 0;
 }
 
-function diff([id]: string[]) {
-  const { changed, mode, since } = getPlan(id);
-
-  if (mode !== 'update') {
-    throw new Error(`${id} is in ${mode} mode, there is no diff to read`);
-  }
-
+// The source-set diff an update run gets
+function diffText({ changed, since }: RegenPlan) {
   const output = sourceDiff(
     REPO_ROOT,
     since!,
     changed!.map(({ file }) => file)
   );
-
-  console.log(output);
+  const lines = [output];
 
   // git diff skips untracked files, so an added file without a header is one
   for (const { file, status } of changed!) {
     if (status === 'added' && !output.includes(`diff --git a/${file} `)) {
-      console.log(`untracked new file, read it whole: ${file}`);
+      lines.push(`untracked new file, read it whole: ${file}`);
     }
   }
+
+  return `${lines.join('\n')}\n`;
+}
+
+function diff([id]: string[]) {
+  const plan = getPlan(id);
+
+  if (plan.mode !== 'update') {
+    throw new Error(`${id} is in ${plan.mode} mode, there is no diff to read`);
+  }
+
+  process.stdout.write(diffText(plan));
 
   return 0;
 }
@@ -175,51 +204,70 @@ function regen([id]: string[]) {
   return report.ok ? 0 : 1;
 }
 
-// One headless claude run in a fresh config dir, the same locally and in CI
-function runHeadless(args: string[]): ClaudeRun {
-  let env: ReturnType<typeof claudeEnv>;
-  const configDir = mkdtempSync(join(tmpdir(), 'doc-claude-'));
+// One headless claude run in the run's folder, the same locally and in CI.
+// Its folder is its working directory, so it reads nothing else. Every event
+// it prints goes straight to the log, so a run killed from outside still
+// leaves its turns there.
+function runHeadless(
+  args: string[],
+  {
+    cwd,
+    env,
+    log,
+    prompt,
+    timeout
+  }: {
+    cwd: string;
+    env: Record<string, string | undefined>;
+    log: string;
+    prompt: string;
+    timeout: number;
+  }
+): ClaudeRun {
+  const start = existsSync(log) ? statSync(log).size : 0;
+  const fd = openSync(log, 'a');
+  let run: ReturnType<typeof spawnSync>;
 
   try {
-    env = claudeEnv(process.env, configDir);
-  } catch (error) {
-    rmSync(configDir, { force: true, recursive: true });
-
-    return { kind: 'no-credential', message: (error as Error).message };
+    run = spawnSync('claude', args, {
+      cwd,
+      env,
+      input: prompt,
+      stdio: ['pipe', fd, 'inherit'],
+      timeout
+    });
+  } finally {
+    closeSync(fd);
   }
-
-  const run = (() => {
-    try {
-      return spawnSync('claude', args, {
-        cwd: REPO_ROOT,
-        encoding: 'utf8',
-        env,
-        maxBuffer: 64 * 1024 * 1024,
-        stdio: ['ignore', 'pipe', 'inherit'],
-        timeout: CLAUDE_TIMEOUT_MS
-      });
-    } finally {
-      rmSync(configDir, { force: true, recursive: true });
-    }
-  })();
 
   if (run.error) {
     throw run.error;
   }
 
-  try {
-    return { kind: 'ok', output: JSON.parse(run.stdout), status: run.status };
-  } catch {
-    return { kind: 'no-json', stdout: run.stdout };
-  }
+  const stdout = readFileSync(log).subarray(start).toString('utf8');
+  const output = parseStream(stdout);
+
+  return output
+    ? { kind: 'ok', output, status: run.status }
+    : { kind: 'no-json', stdout: stdout.slice(-4000) };
 }
 
-// Runs /regen-docs for a doc that is not fresh, then checks the docs, and
-// reports what happened. The docs are left as the run wrote them, also when
-// it failed.
+function regenLogPath(id: string) {
+  const dir = process.env.DOC_REGEN_LOG_DIR?.trim() || tmpdir();
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+
+  mkdirSync(dir, { recursive: true });
+
+  return join(dir, `regen-${id}-${stamp}.jsonl`);
+}
+
+// Writes the docs of a doc that is not fresh, checks them and sends the
+// problems back, then reports what happened. The docs are left as the run
+// wrote them, also when it failed.
 function runRegen(id: string): RegenReport {
   const { manifest } = getManifest(id);
-  const { changed, mode, reason } = getPlan(id);
+  const plan = getPlan(id);
+  const { changed, mode, reason } = plan;
 
   if (mode === 'fresh') {
     throw new Error(`${id} is fresh, there is nothing to regen`);
@@ -232,7 +280,7 @@ function runRegen(id: string): RegenReport {
   );
 
   const config = loadRegenConfig(REPO_ROOT);
-  const docs = manifest.docs.map(({ path }) => path);
+  const docs = docFiles(manifest);
 
   // Scratch mode deletes the docs, so a missing credential must stop first
   try {
@@ -249,45 +297,98 @@ function runRegen(id: string): RegenReport {
     };
   }
 
-  const result = regenDocs({
-    check: () => {
-      const checked = checkManifest(createFsRepo(REPO_ROOT), manifest, {
-        docsOnly: true
-      });
+  const input = buildRegenInput(
+    createFsRepo(REPO_ROOT),
+    manifest,
+    plan,
+    config,
+    mode === 'update' ? diffText(plan) : undefined
+  );
+  const log = regenLogPath(id);
+  const deadline = Date.now() + REGEN_BUDGET_MS;
+  // One config dir for every round, as it holds the session a send-back
+  // resumes
+  const configDir = mkdtempSync(join(tmpdir(), 'doc-claude-'));
+  let workDir: string | undefined;
+  let result: ReturnType<typeof regenDocs>;
 
-      console.log(`${checked.ok ? 'checked' : 'FAIL   '} ${id}`);
-      printProblems(checked);
+  console.log(`log: ${log}`);
 
-      return {
-        ok: checked.ok,
-        problems: checked.problems.map(formatProblem)
-      };
-    },
-    clearDocs: () => {
-      for (const path of docs) {
-        rmSync(join(REPO_ROOT, path), { force: true });
+  try {
+    const runDir = mkdtempSync(join(tmpdir(), `doc-regen-${id}-`));
+    const env = claudeEnv(process.env, configDir);
+
+    workDir = runDir;
+    writeWorkDir(runDir, input.files, docs);
+
+    result = regenDocs({
+      check: () => {
+        const checked = checkManifest(createFsRepo(REPO_ROOT), manifest, {
+          docsOnly: true
+        });
+
+        console.log(`${checked.ok ? 'checked' : 'FAIL   '} ${id}`);
+        printProblems(checked);
+
+        return {
+          ok: checked.ok,
+          problems: checked.problems.map(formatProblem)
+        };
+      },
+      clearDocs: () => {
+        for (const path of docs) {
+          rmSync(join(REPO_ROOT, path), { force: true });
+        }
+      },
+      docs,
+      log: (entry) => appendFileSync(log, `${JSON.stringify(entry)}\n`),
+      mode,
+      prompt: input.prompt,
+      readDocs: () => {
+        const repo = createFsRepo(REPO_ROOT);
+
+        return Object.fromEntries(
+          docs.map((path) => [path, repo.readFile(path)])
+        );
+      },
+      run: (prompt, resume) => {
+        appendFileSync(
+          log,
+          `${JSON.stringify({ prompt, resume: resume ?? null, type: 'prompt' })}\n`
+        );
+
+        const run = (() => {
+          try {
+            return runHeadless(
+              claudeArgs(config, manifest, process.env, resume),
+              {
+                cwd: runDir,
+                env,
+                log,
+                prompt,
+                timeout: runTimeout(deadline, Date.now(), CLAUDE_TIMEOUT_MS)
+              }
+            );
+          } finally {
+            copyDocsBack(runDir, REPO_ROOT, docs);
+          }
+        })();
+
+        if (run.kind === 'ok') {
+          console.log(run.output.result ?? '');
+          console.log(`cost: ${run.output.total_cost_usd ?? 'unknown'} USD`);
+        }
+
+        return run;
       }
-    },
-    docs,
-    mode,
-    readDocs: () => {
-      const repo = createFsRepo(REPO_ROOT);
-
-      return Object.fromEntries(
-        docs.map((path) => [path, repo.readFile(path)])
-      );
-    },
-    run: () => {
-      const run = runHeadless(claudeArgs(config, manifest, process.env));
-
-      if (run.kind === 'ok') {
-        console.log(run.output.result ?? '');
-        console.log(`cost: ${run.output.total_cost_usd ?? 'unknown'} USD`);
-      }
-
-      return run;
+    });
+  } finally {
+    if (workDir) {
+      rmSync(workDir, { force: true, recursive: true });
     }
-  });
+
+    rmSync(configDir, { force: true, recursive: true });
+  }
 
   for (const warning of result.warnings) {
     console.error(`warning: ${warning}`);

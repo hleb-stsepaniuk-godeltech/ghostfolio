@@ -21,12 +21,13 @@
   ],
   "exclude": [],
   "prompts": [
-    ".claude/commands/regen-docs.md",
-    "docs/doc-rules.md"
+    "tools/doc-staleness/prompts/regen.md",
+    "docs/doc-rules.md",
+    "docs/doc-template.md"
   ],
   "recorded": {
-    "promptHash": "f748d8cfd2454b1932887bce7d4bd645b8908b1315016bda86e7ef76003b8050",
+    "promptHash": "a6e88a54ee4214a719e37a587825f16f5ba1f7823480dc75de31c835c0269f64",
     "sourceHash": "e291c80b7869652b59657d03dabee1418f4b029cef0773fccbfe002a72ffa391",
-    "verifiedCommit": "12d20b76a19e4eb3715c77471984421cdbc27b21"
+    "verifiedCommit": "ef58e7f0fcac0bc1ac765b16617d1ea86fa95784"
   }
 }

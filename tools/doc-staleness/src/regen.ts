@@ -6,6 +6,7 @@ import { credentialProblem } from './ci.ts';
 import type { FileChange } from './git.ts';
 import { isInside, type DocOwner, type Manifest } from './manifest.ts';
 import { parseMarkdown } from './markdown.ts';
+import { quotePath } from './quotes.ts';
 import type { Repo } from './repo.ts';
 import {
   computeSourceSet,
@@ -13,8 +14,8 @@ import {
   type DescribedEntry
 } from './source-set.ts';
 
-// What the regen command is told to do. The script decides the mode, the
-// model only writes.
+// What a regen run does. The script decides the mode, the model only
+// writes.
 //   scratch: write every doc whole
 //   update: edit only what the source diff since `since` affects
 //   fresh: nothing to do
@@ -31,9 +32,11 @@ export interface RegenPlan {
   sources: DescribedEntry[];
 }
 
-// Model and tools of the headless run, shared by local runs and CI (#7)
+// Model and prompt of the headless run, shared by local runs and CI (#7)
 export interface RegenConfig {
-  allowedTools: string[];
+  // The prompt file sent after the input files. The manifest lists it as a
+  // prompt too, so a change to it rewrites the docs.
+  instructions: string;
   model: string;
   // Environment variable that overrides the model, a repo variable in CI
   modelEnv: string;
@@ -118,32 +121,173 @@ export function loadRegenConfig(repoRoot: string): RegenConfig {
   return JSON.parse(readFileSync(join(repoRoot, REGEN_CONFIG_PATH), 'utf8'));
 }
 
-// The run may read anything but write only the docs of this manifest
+// Where the update-mode diff sits in the run's folder
+export const DIFF_PATH = 'regen-input/source.diff';
+
+// The docs and the quote file beside each, the only files a run writes
+export const docFiles = (manifest: Manifest) =>
+  manifest.docs.flatMap(({ path }) => [path, quotePath(path)]);
+
+export interface RegenInput {
+  // Repo-relative path to content, written to the run's folder
+  files: Map<string, string>;
+  prompt: string;
+}
+
+const PARTS_NOTE =
+  '// Excerpt: only these parts of the file are in the source set.';
+
+const byKey = <T>([a]: [string, T], [b]: [string, T]) =>
+  a < b ? -1 : a > b ? 1 : 0;
+
+// The run's input: the source set, the prompt files other than the
+// instructions and, in update mode, the diff and the current docs. The prompt
+// holds every input file first and the instructions last.
+export function buildRegenInput(
+  repo: Repo,
+  manifest: Manifest,
+  plan: RegenPlan,
+  config: Pick<RegenConfig, 'instructions'>,
+  diff?: string
+): RegenInput {
+  // Else a change to the instructions would never make the docs stale
+  if (!manifest.prompts.includes(config.instructions)) {
+    throw new Error(`${manifest.id}: prompts must list ${config.instructions}`);
+  }
+
+  const files = new Map<string, string>();
+  const read = (path: string) => {
+    const content = repo.readFile(path);
+
+    if (content === undefined) {
+      throw new Error(`${path} not found`);
+    }
+
+    return content;
+  };
+
+  for (const [file, entry] of [...computeSourceSet(repo, manifest)].sort(
+    byKey
+  )) {
+    files.set(
+      file,
+      entry.full
+        ? read(file)
+        : [
+            PARTS_NOTE,
+            ...[...entry.parts]
+              .sort(byKey)
+              .map(([part, text]) => `\n// ${part}\n${text}`)
+          ].join('\n') + '\n'
+    );
+  }
+
+  for (const path of manifest.prompts) {
+    if (path !== config.instructions) {
+      files.set(path, read(path));
+    }
+  }
+
+  if (plan.mode === 'update') {
+    files.set(DIFF_PATH, diff ?? '');
+
+    for (const path of docFiles(manifest)) {
+      const content = repo.readFile(path);
+
+      if (content !== undefined) {
+        files.set(path, content);
+      }
+    }
+  }
+
+  const documents = [...files].map(
+    ([path, content]) =>
+      `<document path="${path}">\n${content.trimEnd()}\n</document>`
+  );
+  const run = [
+    `Feature: ${manifest.id}, ${manifest.title}`,
+    `Mode: ${plan.mode} (${plan.reason})`,
+    'Docs:',
+    ...manifest.docs.map(
+      ({ owner, path }) => `- ${path} (${owner}), quotes in ${quotePath(path)}`
+    ),
+    ...(plan.mode === 'update'
+      ? [
+          `Changed since ${plan.since}, diff in ${DIFF_PATH}:`,
+          ...(plan.changed ?? []).map(
+            ({ file, status }) => `- ${file} (${status})`
+          )
+        ]
+      : [])
+  ];
+
+  return {
+    files,
+    prompt:
+      [
+        `<documents>\n${documents.join('\n')}\n</documents>`,
+        `<run>\n${run.join('\n')}\n</run>`,
+        `<instructions>\n${read(config.instructions).trimEnd()}\n</instructions>`
+      ].join('\n\n') + '\n'
+  };
+}
+
+// The only tools a run has. Every other built-in, such as Bash, agents,
+// skills or workflows, is not loaded at all, so it needs no deny rule.
+export const RUN_TOOLS = ['Read', 'Grep', 'Glob', 'Edit', 'Write'];
+
+// The run reads its own folder and writes only the docs and their quote
+// files. It gets no shell, so it can't plan, diff or check: the runner does.
+// The prompt comes on stdin.
 export function claudeArgs(
   config: RegenConfig,
   manifest: Manifest,
-  env: Record<string, string | undefined>
+  env: Record<string, string | undefined>,
+  resume?: string
 ) {
   const model = env[config.modelEnv]?.trim() || config.model;
-  const docTools = manifest.docs.flatMap(({ path }) => [
+  const docTools = docFiles(manifest).flatMap((path) => [
     `Edit(${path})`,
     `Write(${path})`
   ]);
 
   return [
     '-p',
-    `/regen-docs ${manifest.id}`,
     '--model',
     model,
+    // Every turn, so the log shows what the model read and wrote
     '--output-format',
-    'json',
+    'stream-json',
+    '--verbose',
     // No user settings, hooks or plugins from the machine it runs on
     '--setting-sources',
     'project',
+    ...(resume ? ['--resume', resume] : []),
+    '--tools',
+    RUN_TOOLS.join(','),
+    // Edits and writes need permission, granted for these paths only
     '--allowedTools',
-    ...config.allowedTools,
     ...docTools
   ];
+}
+
+// The result event of a stream-json run: its last line of type result
+export function parseStream(stdout: string): ClaudeOutput | undefined {
+  let result: ClaudeOutput | undefined;
+
+  for (const line of stdout.split('\n')) {
+    try {
+      const event = JSON.parse(line);
+
+      if (event?.type === 'result') {
+        result = event;
+      }
+    } catch {
+      // Not an event, such as a warning
+    }
+  }
+
+  return result;
 }
 
 const CREDENTIALS = ['CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_API_KEY'];
@@ -272,6 +416,7 @@ export interface ClaudeOutput {
   is_error?: boolean;
   permission_denials?: PermissionDenial[];
   result?: string;
+  session_id?: string;
   total_cost_usd?: number;
 }
 
@@ -283,28 +428,65 @@ export type ClaudeRun =
 export interface RegenDeps {
   // check --docs-only, problems already formatted
   check: () => { ok: boolean; problems: string[] };
-  // Removes the docs from the working tree. They stay in git.
+  // Removes the docs and quote files from the working tree. They stay in git.
   clearDocs: () => void;
+  // The docs and their quote files
   docs: string[];
+  // A runner event for the run's log, such as a check round
+  log: (entry: Record<string, unknown>) => void;
   mode: 'scratch' | 'update';
+  // The first prompt: input files, then instructions
+  prompt: string;
   readDocs: () => Record<string, string | undefined>;
-  run: () => ClaudeRun;
+  // One claude run. A send-back resumes the session of the run before.
+  run: (prompt: string, resume: string | undefined) => ClaudeRun;
 }
 
 export interface RegenOutcome {
-  // null when the run reported none
+  // Summed over every run, null when a run reported none
   costUsd: number | null;
   credential: 'missing' | 'rejected' | null;
   ok: boolean;
   problems: string[];
-  // The change summary, the model's final message
+  // The change summary, the final message of the last run
   summary: string;
   warnings: string[];
 }
 
-// Runs /regen-docs, then check. In scratch mode the docs are deleted first,
-// so the run cannot keep their old text and a doc it doesn't write fails as
-// not written. A run that fails stops the regen, and the docs stay as it left
+// Check problems are sent back to the model at most this often
+export const MAX_SEND_BACKS = 3;
+
+// A run shorter than this can't fix anything, so it isn't started
+const MIN_RUN_MS = 2 * 60 * 1000;
+
+// The timeout of the next run: its own cap, or the time left in the regen's
+// budget when that is shorter. The budget keeps every round inside the CI
+// job's limit, so the tool still reports and uploads its log.
+export function runTimeout(deadline: number, now: number, capMs: number) {
+  const left = deadline - now;
+
+  if (left < MIN_RUN_MS) {
+    throw new Error(
+      `regen time budget is spent, ${Math.max(0, Math.round(left / 1000))}s left`
+    );
+  }
+
+  return Math.min(capMs, left);
+}
+
+export function sendBackPrompt(problems: string[]) {
+  return `The runner ran \`check\` on your docs and quote files. It found these problems:
+
+${problems.map((problem) => `- ${problem}`).join('\n')}
+
+Fix every one in the docs and quote files, as the instructions say. Then reply with the whole change summary again, in its format, covering the run so far.
+`;
+}
+
+// Runs claude, then check. Check problems go back to the same session, at
+// most MAX_SEND_BACKS times. In scratch mode the docs are deleted first, so
+// the run cannot keep their old text and a doc it doesn't write fails as not
+// written. A run that fails stops the regen, and the docs stay as it left
 // them.
 export function regenDocs(deps: RegenDeps): RegenOutcome {
   const report: RegenOutcome = {
@@ -315,59 +497,105 @@ export function regenDocs(deps: RegenDeps): RegenOutcome {
     summary: '',
     warnings: []
   };
+  let cost: number | null = 0;
 
   if (deps.mode === 'scratch') {
     deps.clearDocs();
   }
 
   const before = deps.readDocs();
-  let run: ClaudeRun;
+  let prompt = deps.prompt;
+  let resume: string | undefined;
 
-  // A crash, such as a timeout
-  try {
-    run = deps.run();
-  } catch (error) {
-    return { ...report, problems: [(error as Error).message] };
+  for (let round = 1; ; round++) {
+    let run: ClaudeRun;
+
+    // A crash, such as a timeout. The crashed run's cost is unknown, so the
+    // total is too.
+    try {
+      run = deps.run(prompt, resume);
+    } catch (error) {
+      return {
+        ...report,
+        costUsd: null,
+        problems: [(error as Error).message]
+      };
+    }
+
+    if (run.kind === 'no-credential') {
+      return { ...report, credential: 'missing', problems: [run.message] };
+    }
+
+    if (run.kind === 'no-json') {
+      return {
+        ...report,
+        costUsd: null,
+        problems: [`claude printed no result event:\n${run.stdout}`]
+      };
+    }
+
+    const { output } = run;
+
+    cost =
+      cost === null || output.total_cost_usd === undefined
+        ? null
+        : cost + output.total_cost_usd;
+    report.costUsd = cost;
+    report.summary = output.result ?? '';
+    report.credential = credentialProblem(output);
+
+    if (report.credential) {
+      return {
+        ...report,
+        problems: [`credential rejected: ${report.summary}`]
+      };
+    }
+
+    const { problems, warnings } = assessRun({
+      after: deps.readDocs(),
+      before,
+      docs: deps.docs,
+      is_error: !!output.is_error,
+      mode: deps.mode,
+      permissionDenials: output.permission_denials ?? [],
+      status: run.status
+    });
+
+    report.warnings.push(...warnings);
+
+    if (problems.length > 0) {
+      return { ...report, problems };
+    }
+
+    const result = deps.check();
+
+    deps.log({
+      ok: result.ok,
+      problems: result.problems,
+      round,
+      type: 'check'
+    });
+
+    if (result.ok) {
+      return { ...report, ok: true, problems: [] };
+    }
+
+    if (round > MAX_SEND_BACKS) {
+      return { ...report, problems: result.problems };
+    }
+
+    resume = output.session_id;
+
+    if (!resume) {
+      return {
+        ...report,
+        problems: [
+          ...result.problems,
+          'the run reported no session to send the problems back to'
+        ]
+      };
+    }
+
+    prompt = sendBackPrompt(result.problems);
   }
-
-  if (run.kind === 'no-credential') {
-    return { ...report, credential: 'missing', problems: [run.message] };
-  }
-
-  if (run.kind === 'no-json') {
-    return {
-      ...report,
-      problems: [`claude printed no JSON result:\n${run.stdout}`]
-    };
-  }
-
-  const { output } = run;
-
-  report.costUsd = output.total_cost_usd ?? null;
-  report.summary = output.result ?? '';
-  report.credential = credentialProblem(output);
-
-  if (report.credential) {
-    return { ...report, problems: [`credential rejected: ${report.summary}`] };
-  }
-
-  const { problems, warnings } = assessRun({
-    after: deps.readDocs(),
-    before,
-    docs: deps.docs,
-    is_error: !!output.is_error,
-    mode: deps.mode,
-    permissionDenials: output.permission_denials ?? [],
-    status: run.status
-  });
-
-  report.warnings = warnings;
-
-  if (problems.length > 0) {
-    return { ...report, problems };
-  }
-
-  const result = deps.check();
-
-  return { ...report, ok: result.ok, problems: result.problems };
 }
