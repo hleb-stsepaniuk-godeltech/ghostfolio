@@ -7,6 +7,10 @@
     "Glob",
     "Bash(node tools/doc-staleness/src/cli.ts plan *)",
     "Bash(node tools/doc-staleness/src/cli.ts diff *)",
-    "Bash(node tools/doc-staleness/src/cli.ts check *)"
+    "Bash(node tools/doc-staleness/src/cli.ts check *)",
+    "Edit(//home/runner/work/ghostfolio/ghostfolio/docs/watchlist/analyst.md)",
+    "Write(//home/runner/work/ghostfolio/ghostfolio/docs/watchlist/analyst.md)",
+    "Edit(//home/runner/work/ghostfolio/ghostfolio/docs/watchlist/developer.md)",
+    "Write(//home/runner/work/ghostfolio/ghostfolio/docs/watchlist/developer.md)"
   ]
 }
