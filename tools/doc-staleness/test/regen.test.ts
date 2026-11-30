@@ -614,6 +614,30 @@ describe('assessRun', () => {
     );
   });
 
+  test('names the path or command of a denied tool call', () => {
+    assert.deepEqual(
+      assessRun({
+        ...ok,
+        after: { 'docs/a.md': 'new a', 'docs/b.md': 'new b' },
+        before: {},
+        docs,
+        permissionDenials: [
+          {
+            tool_input: { file_path: '/repo/docs/a.md', new_string: 'x' },
+            tool_name: 'Edit'
+          },
+          { tool_input: { command: 'python3 fix.py' }, tool_name: 'Bash' }
+        ]
+      }),
+      {
+        problems: [],
+        warnings: [
+          '2 tool calls denied: Edit(/repo/docs/a.md), Bash(python3 fix.py)'
+        ]
+      }
+    );
+  });
+
   test('fails on an error result, even with exit status 0', () => {
     assert.deepEqual(
       assessRun({
