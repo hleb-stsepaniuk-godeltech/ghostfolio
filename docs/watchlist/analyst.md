@@ -2,92 +2,71 @@
 
 ## What this screen does
 
-The user adds an asset to their watchlist from a dialog called Add asset to watchlist. The dialog opens on top of the Watchlist page. The user reaches it with the add button on that page.
+The user adds an asset to their watchlist by searching for it and saving it. They get here from the add button on the Watchlist screen. The add dialog opens over the Watchlist screen. After a successful save the watchlist shows the new asset.
 
 ## Flow
 
-1. The user opens the Watchlist page and sees the add button when allowed. [ACT-01]
-2. The user opens the Add to Watchlist page, which shows the dialog. [ACT-02, ACT-14]
-3. The user types into the Name, symbol or ISIN field. [ACT-04, ACT-05]
-4. The user picks an asset from the results. [ACT-06]
-5. The user presses Save. [ACT-09]
-6. The app sends the asset to the server. [ACT-11]
-7. The dialog closes and the Watchlist page reloads its list. [ACT-12]
+1. On the Watchlist screen, the user sees the add button when allowed. [ACT-01]
+2. The user selects the add button, and the add page opens over the Watchlist screen. [ACT-02]
+3. The add dialog opens. [ACT-04]
+4. The user searches in Name, symbol or ISIN and picks an asset. [ACT-05, ACT-06]
+5. The user selects Save, and the dialog closes with the chosen asset. [ACT-08]
+6. The chosen asset is sent to be added to the watchlist. [ACT-09]
+7. The watchlist reloads, and the user is back on the Watchlist screen. [ACT-10]
 
-**2a. The user lacks the permission or scope to add items.**
-The app skips the dialog and shows the Watchlist page. [ACT-03]
-The flow ends.
+**3a. The user lacks the permission or the scope to add items.** The user returns to the Watchlist screen, and no dialog opens. [ACT-03, Q-01] The flow ends.
 
-**3a. The user presses Cancel or Close.**
-The dialog closes without a value and the Watchlist page shows. [ACT-08, ACT-10]
-The flow ends.
+**4a. The user leaves the page with the browser navigation.** The dialog closes. [ACT-14] The flow ends.
 
-**3b. The user leaves the page with the browser navigation.**
-The dialog closes with the page. [ACT-15]
-The flow ends.
+**5a. The user selects Cancel or Close.** The dialog closes, nothing is added, and the user returns to the Watchlist screen. [ACT-12, ACT-13] The flow ends.
 
-**5a. The user presses Enter instead of Save.**
-The form saves only when it counts as valid. [ACT-07]
-Continues at step 6.
+**5b. The user presses Enter.** The dialog submits only when the form reports itself valid. [ACT-07, Q-03] Continues at step 6.
 
-**6a. The server request fails.**
-The user returns to the Watchlist page without a message, and the list doesn't reload. [ACT-13]
-The flow ends.
+**6a. Adding the asset fails.** The user returns to the Watchlist screen, and the list is not reloaded. [ACT-11, Q-02] The flow ends.
 
 ## Which fields apply
 
-| Field                | Cell     | Source                                                    |
-| -------------------- | -------- | --------------------------------------------------------- |
-| Name, symbol or ISIN | required | [searchSymbol][dlgtpl] [createWatchlistItemForm][dlg] |
+| Field                | Cell     | Source                                                                  |
+| -------------------- | -------- | ----------------------------------------------------------------------- |
+| Name, symbol or ISIN | required | [searchSymbol][dialogHtml] [createWatchlistItemForm][dialog] |
 
-Legend:
-
-| Cell         | Meaning                                                                                                            |
-| ------------ | ------------------------------------------------------------------------------------------------------------------ |
-| required     | Shown, and the form can't be saved while it's empty.                                                               |
-| entered      | Shown, optional, starts empty.                                                                                     |
-| preset N     | Shown with N filled in, the user can change it.                                                                    |
-| forced N     | Always N. The user can't change it, because it's hidden or locked.                                                 |
-| from account | Set from the selected account's currency, else the user's base currency. A footnote says whether the user sees it. |
-| not used     | Hidden, and its value isn't saved.                                                                                 |
+Legend: required means shown, and the form can't be saved while it's empty.
 
 ## Rules
 
-| ID     | Rule                                                                                  | Source |
-| ------ | ------------------------------------------------------------------------------------- | ------ |
-| ACT-01 | The add button shows only with the create permission and the create scope.            | [GfHomeWatchlistComponent.constructor][list] |
-| ACT-02 | The Add to Watchlist page sits under the Watchlist page and shows the dialog.         | [routes][pageroutes] |
-| ACT-03 | Without the permission or scope, the user goes back to the Watchlist page.            | [ngOnInit][host] [navigateBack][host] |
-| ACT-04 | The dialog has one search field, labelled Name, symbol or ISIN.                       | [searchSymbol][dlgtpl] |
-| ACT-05 | The search field can't be empty.                                                      | [createWatchlistItemForm][dlg] |
-| ACT-06 | The form counts as incomplete until the chosen asset has a data source and a symbol. | [validator][dlg] |
-| ACT-07 | Pressing Enter in the form saves only when the form is valid.                         | [onSubmit][dlgtpl] |
-| ACT-08 | Cancel or Close closes the dialog without a value.                                    | [onCancel][dlg] |
-| ACT-09 | Save closes the dialog and hands over the chosen data source and symbol.              | [onSubmit][dlg] |
-| ACT-10 | A dialog closed without a data source and symbol saves nothing and goes back.         | [openDialog][host] |
-| ACT-11 | A chosen asset is posted to the watchlist endpoint of the server.                     | [openDialog][host] [DataService.postWatchlistItem][dataservice] |
-| ACT-12 | After a successful save, the Watchlist page reloads its list and shows again.         | [openDialog][host] [HomeWatchlistService.triggerRefresh][svc] [GfHomeWatchlistComponent.constructor][list] |
-| ACT-13 | After a failed save, the user goes back and sees no message.                          | [openDialog][host] |
-| ACT-14 | The dialog is full width on mobile devices and a fixed width elsewhere.               | [openDialog][host] |
-| ACT-15 | The dialog closes when the user leaves the page.                                      | [ngOnDestroy][host] |
+| ID     | Rule                                                                                                  | Source |
+| ------ | ----------------------------------------------------------------------------------------------------- | ------ |
+| ACT-01 | The add button shows only to users with both the create permission and the create scope.              | [GfHomeWatchlistComponent.constructor][watchlist] |
+| ACT-02 | Selecting the add button opens the add page on top of the Watchlist screen.                           | [routes][routes] |
+| ACT-03 | A user without the permission or the scope is sent back to the Watchlist screen.                      | [ngOnInit][host] [navigateBack][host] |
+| ACT-04 | The dialog is full screen width on mobile and a fixed width on other devices.                         | [openDialog][host] |
+| ACT-05 | The Name, symbol or ISIN field must be filled.                                                        | [createWatchlistItemForm][dialog] |
+| ACT-06 | The form is complete only when the chosen asset has both a data source and a symbol.                  | [validator][dialog] |
+| ACT-07 | Pressing Enter submits the form only when the form is valid.                                          | [onSubmit][dialogHtml] |
+| ACT-08 | Saving closes the dialog and hands back the data source and symbol of the chosen asset.               | [onSubmit][dialogHtml] [onSubmit][dialog] |
+| ACT-09 | After the dialog closes with an asset, the app sends a request to add it.                             | [openDialog][host] |
+| ACT-10 | After a successful add, the watchlist reloads and the user returns to the Watchlist screen.           | [openDialog][host] [GfHomeWatchlistComponent.constructor][watchlist] |
+| ACT-11 | After a failed add, the user returns to the Watchlist screen.                                         | [openDialog][host] |
+| ACT-12 | Closing the dialog without an asset adds nothing and returns the user to the Watchlist screen.        | [onCancel][dialog] [openDialog][host] |
+| ACT-13 | The left button reads Cancel once the form has been edited, and Close before that.                    | [onCancel][dialogHtml] |
+| ACT-14 | Leaving the page closes the dialog if it is still open.                                               | [ngOnDestroy][host] |
 
 ## Behaviour to confirm
 
-| ID   | Behaviour                                                                                                                                         | Source |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| Q-01 | Enter saves only for a valid form. The form check returns an error object even when complete, so Enter may never save. Confirm Enter should save. | [onSubmit][dlgtpl] [validator][dlg] |
-| Q-02 | A failed save returns the user to the list with no message. Confirm whether the user should be told.                                              | [openDialog][host] |
+| ID   | Behaviour                                                                                                    | Source |
+| ---- | ------------------------------------------------------------------------------------------------------------ | ------ |
+| Q-01 | A user without permission is sent back to the Watchlist screen with no message. Confirm this is intended.    | [ngOnInit][host] |
+| Q-02 | A failed add shows no message and sends the user back to the list. Confirm this is intended.                 | [openDialog][host] |
+| Q-03 | The form check returns a result object when complete as well as when incomplete. Confirm that Enter submits. | [onSubmit][dialogHtml] [validator][dialog] |
 
 ## Not covered here
 
-- How the search field finds and ranks assets.
-- Checks the server runs on the posted asset.
-- Showing, sorting and deleting watchlist items.
+- How the symbol search finds assets.
+- How the watchlist list itself is shown and how items are deleted.
+- How the server checks and stores the added item.
 
-[list]: ../../apps/client/src/app/components/home-watchlist/home-watchlist.component.ts
-[pageroutes]: ../../apps/client/src/app/pages/home/home-page.routes.ts
+[watchlist]: ../../apps/client/src/app/components/home-watchlist/home-watchlist.component.ts
+[routes]: ../../apps/client/src/app/pages/home/home-page.routes.ts
 [host]: ../../apps/client/src/app/components/home-watchlist/watchlist-dialog-host/watchlist-dialog-host.component.ts
-[dlgtpl]: ../../apps/client/src/app/components/home-watchlist/create-watchlist-item-dialog/create-watchlist-item-dialog.html
-[dlg]: ../../apps/client/src/app/components/home-watchlist/create-watchlist-item-dialog/create-watchlist-item-dialog.component.ts
-[dataservice]: ../../libs/ui/src/lib/services/data.service.ts
-[svc]: ../../apps/client/src/app/components/home-watchlist/home-watchlist.service.ts
+[dialog]: ../../apps/client/src/app/components/home-watchlist/create-watchlist-item-dialog/create-watchlist-item-dialog.component.ts
+[dialogHtml]: ../../apps/client/src/app/components/home-watchlist/create-watchlist-item-dialog/create-watchlist-item-dialog.html
