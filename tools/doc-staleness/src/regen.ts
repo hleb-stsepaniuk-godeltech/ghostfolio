@@ -258,7 +258,7 @@ export interface RunOutcome {
   docs: string[];
   is_error: boolean;
   mode: 'scratch' | 'update';
-  permissionDenials: { tool_name?: string }[];
+  permissionDenials: PermissionDenial[];
   status: number | null;
 }
 
@@ -311,9 +311,7 @@ export function assessRun(outcome: RunOutcome) {
   }
 
   if (outcome.permissionDenials.length > 0) {
-    const tools = outcome.permissionDenials.map(
-      ({ tool_name }) => tool_name ?? 'unknown'
-    );
+    const tools = outcome.permissionDenials.map(describeDenial);
 
     warnings.push(
       `${tools.length} tool call${tools.length === 1 ? '' : 's'} denied: ${tools.join(', ')}`
@@ -323,12 +321,26 @@ export function assessRun(outcome: RunOutcome) {
   return { problems, warnings };
 }
 
+// A tool call the run's permissions refused, as claude -p reports it
+export interface PermissionDenial {
+  tool_input?: { command?: string; file_path?: string; [key: string]: unknown };
+  tool_name?: string;
+}
+
+// The path or command shows why a rule didn't match, the name alone doesn't
+function describeDenial({ tool_input, tool_name }: PermissionDenial) {
+  const name = tool_name ?? 'unknown';
+  const target = tool_input?.file_path ?? tool_input?.command;
+
+  return target === undefined ? name : `${name}(${target})`;
+}
+
 // What a pass reports, a subset of the result object of claude -p
 export interface PassOutput {
   api_error_status?: number;
   api_error_type?: string;
   is_error?: boolean;
-  permission_denials?: { tool_name?: string }[];
+  permission_denials?: PermissionDenial[];
   result?: string;
   total_cost_usd?: number;
 }
