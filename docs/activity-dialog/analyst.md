@@ -53,9 +53,9 @@ The main path adds a Buy of an asset found by search, from the activities page.
 
 **3c. The user picks Fee.** The asset search is replaced by Name. Quantity and Unit Price are hidden and set by the screen. The currency follows the account. [ACT-14, ACT-15, ACT-16, ACT-17] Continues at step 7.
 
-**3d. The user picks Interest.** The asset search is replaced by Name. Quantity and Fee are hidden and set by the screen. The price field is labelled Value. [ACT-14, ACT-15, ACT-16, ACT-17] Continues at step 6.
+**3d. The user picks Interest.** The asset search is replaced by Name. Quantity is hidden and set by the screen. The price field is labelled Value. [ACT-14, ACT-15, ACT-16, ACT-17] Continues at step 6.
 
-**3e. The user picks Liability.** The fields match Interest, but Update Cash Balance stays unchecked and locked. [ACT-13, ACT-14, ACT-15, ACT-16, ACT-17] Continues at step 6.
+**3e. The user picks Liability.** The fields match Interest, but Fee is hidden and set by the screen. Update Cash Balance stays unchecked and locked. [ACT-13, ACT-14, ACT-15, ACT-16, ACT-17] Continues at step 6.
 
 **3f. The user picks Valuable.** The fields match Liability. Asset Class and Asset Sub Class appear. [ACT-13, ACT-14, ACT-15, ACT-16, ACT-17, ACT-21] Continues at step 6.
 
@@ -83,7 +83,7 @@ Cells describe adding an activity. Type is the column, so it has no row.
 | Quantity                   | required⁴              | required⁴              | required⁴              | forced 0              | forced 1              | forced 1              | forced 1              | [quantity][dialog-html]                                                                                 |
 | Unit Price, Dividend or Value | required⁴           | required⁴              | required⁴              | forced 0              | required              | required              | required              | [unitPrice][dialog-html]                                                                                |
 | Currency of the price      | preset the asset's currency⁵ | preset the asset's currency⁵ | preset the asset's currency⁵ | from account⁶ | from account⁶ | from account⁶ | from account⁶ | [currencyOfUnitPrice][dialog-html]                                                                      |
-| Fee                        | preset 0               | preset 0               | preset 0               | preset 0              | forced 0              | forced 0              | forced 0              | [fee][dialog-html]                                                                                      |
+| Fee                        | preset 0               | preset 0               | preset 0               | preset 0              | preset 0              | forced 0              | forced 0              | [fee][dialog-html], [ngOnInit][dialog]                                                                  |
 | Note                       | entered                | entered                | entered                | entered               | entered               | entered               | entered               | [comment][dialog-html], [CreateOrderDto.comment][create-dto]                                            |
 | Asset Class                | not used               | not used               | not used               | not used              | not used              | not used              | entered               | [assetClass][dialog-html], [onSubmit][dialog-html]                                                      |
 | Asset Sub Class            | not used               | not used               | not used               | not used              | not used              | not used              | entered               | [assetSubClass][dialog-html]                                                                            |
@@ -110,7 +110,7 @@ Footnotes:
 Update mode differs from the cells above:
 
 - Update Cash Balance is hidden.
-- Date and Fee start from the saved values.
+- Date starts from the saved value. Fee starts from the saved value, except for Liability, Valuable and a manually sourced Buy. These set Fee to 0 on open. [ACT-16]
 - Type and asset are locked.
 - Asset Class and Asset Sub Class are sent with the save, whatever the type. [ACT-21]
 
@@ -133,7 +133,7 @@ Update mode differs from the cells above:
 | ACT-13 | Update Cash Balance is available when four conditions hold. An account is chosen. The Date is today. The type is not Liability or Valuable. The activity is not a Buy of a manually sourced asset. Otherwise it is unchecked and locked. | [syncUpdateAccountBalanceControl][dialog]                                      |
 | ACT-14 | For Fee, Interest, Liability, Valuable and a manually sourced Buy, the currency is the account's currency, else the base currency. It is set when the type is set, including on open. An Account change updates it for all of these except the manually sourced Buy.                         | [ngOnInit][dialog]                                                             |
 | ACT-15 | Fee, Interest, Liability, Valuable and a manually sourced Buy ask for Name instead of the asset search.                                                                | [ngOnInit][dialog], [name][dialog-html]                                        |
-| ACT-16 | Picking Fee sets Quantity to 0. Picking Interest, Liability or Valuable sets Quantity to 1. Interest, Liability, Valuable and a manually sourced Buy set Fee to 0. | [ngOnInit][dialog]                                                             |
+| ACT-16 | Picking Fee sets Quantity to 0. Picking Interest, Liability or Valuable sets Quantity to 1. Liability, Valuable and a manually sourced Buy set Fee to 0. Liability and Valuable hide Fee. | [ngOnInit][dialog], [fee][dialog-html]                                                             |
 | ACT-17 | The price field reads Dividend for Dividend, Value for Interest, Liability and Valuable, and Unit Price otherwise. Fee hides it and sets it to 0.                      | [unitPrice][dialog-html], [ngOnInit][dialog]                                   |
 | ACT-18 | The market price button shows when four conditions hold. The price currency is the asset's currency. A market price is known. The Date is today. The activity opened as Buy or Sell. | [applyCurrentMarketPrice][dialog-html], [applyCurrentMarketPrice][dialog]      |
 | ACT-19 | The total is Quantity times price plus Fee for Buy, Fee and Valuable. For the other types it is minus Fee. It updates 300 milliseconds after a change. The unit is the price currency, else the base currency.                 | [ngOnInit][dialog]                                                             |
@@ -155,7 +155,7 @@ Update mode differs from the cells above:
 | ID   | Behaviour                                                                                                                                                                | Source                                                                |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
 | Q-01 | The market price button checks the type the activity opened with, not the type picked. Add opens as Buy, so the button shows after the user picks Sell. A cloned Dividend never shows it. | [applyCurrentMarketPrice][dialog-html]                                |
-| Q-02 | Switching type leaves the earlier set values. Fee then Buy keeps Quantity 0 and Unit Price 0. Confirm that this is wanted.                                              | [ngOnInit][dialog]                                                    |
+| Q-02 | Switching type leaves the earlier set values. Fee then Buy keeps Quantity 0 and Unit Price 0. Liability then Interest keeps Fee 0. Confirm that this is wanted.                                              | [ngOnInit][dialog]                                                    |
 | Q-03 | Update mode sends Asset Class and Asset Sub Class although the fields are hidden. Confirm that the saved values are meant to be sent.                                    | [onSubmit][dialog-html]                                               |
 | Q-04 | The save check can mark a hidden field, such as Currency, with an error. The user sees no message, and the dialog stays open.                                            | [validateObjectForForm][form-util]                                    |
 | Q-05 | A failed send returns to the activities page with no message, and the entries are lost.                                                                                  | [ngOnInit][host]                                                      |
