@@ -396,7 +396,7 @@ export class GfCreateOrUpdateActivityDialogComponent {
             ?.removeValidators(Validators.required);
           this.activityForm.get('dataSource')?.updateValueAndValidity();
 
-          if (['INTEREST', 'LIABILITY'].includes(type)) {
+          if (type === 'LIABILITY') {
             this.activityForm.get('fee')?.setValue(0);
           }
 
