@@ -285,7 +285,6 @@ export class AdminService {
 
     const [sourceAssetProfile, targetAssetProfile] = await Promise.all([
       this.prismaService.symbolProfile.findUnique({
-        include: { watchedBy: { select: { id: true } } },
         where: {
           dataSource_symbol: {
             dataSource: sourceAssetProfileIdentifier.dataSource,
@@ -368,15 +367,17 @@ export class AdminService {
         data: { symbolProfileId: targetAssetProfile.id },
         where: { symbolProfileId: sourceAssetProfile.id }
       }),
-      this.prismaService.symbolProfile.update({
-        data: {
-          watchedBy: {
-            connect: sourceAssetProfile.watchedBy.map(({ id }) => {
-              return { id };
-            })
+      // Moving an item keeps its target price and note. The item of a user
+      // who watches both asset profiles stays on the source asset profile and
+      // is deleted with it, so the item of the target asset profile is kept
+      this.prismaService.watchlistItem.updateMany({
+        data: { symbolProfileId: targetAssetProfile.id },
+        where: {
+          symbolProfileId: sourceAssetProfile.id,
+          user: {
+            watchlist: { none: { symbolProfileId: targetAssetProfile.id } }
           }
-        },
-        where: { id: targetAssetProfile.id }
+        }
       }),
       this.prismaService.marketData.createMany({
         data: marketDataItems.map(

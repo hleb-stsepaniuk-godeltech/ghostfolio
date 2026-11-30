@@ -11,8 +11,9 @@ import {
   WatchlistResponse
 } from '@ghostfolio/common/interfaces';
 
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, HttpException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { StatusCodes, getReasonPhrase } from 'http-status-codes';
 
 @Injectable()
 export class WatchlistService {
@@ -27,9 +28,15 @@ export class WatchlistService {
 
   public async createWatchlistItem({
     dataSource,
+    note,
     symbol,
+    targetPrice,
     userId
-  }: { userId: string } & AssetProfileIdentifier): Promise<void> {
+  }: {
+    note: string | null;
+    targetPrice: number | null;
+    userId: string;
+  } & AssetProfileIdentifier): Promise<void> {
     const symbolProfile = await this.prismaService.symbolProfile.findUnique({
       where: {
         dataSource_symbol: { dataSource, symbol }
@@ -60,16 +67,33 @@ export class WatchlistService {
       symbol
     });
 
-    await this.prismaService.user.update({
-      data: {
-        watchlist: {
-          connect: {
-            dataSource_symbol: { dataSource, symbol }
-          }
+    try {
+      await this.prismaService.watchlistItem.create({
+        data: {
+          note,
+          symbolProfile: {
+            connect: {
+              dataSource_symbol: { dataSource, symbol }
+            }
+          },
+          targetPrice,
+          user: { connect: { id: userId } }
         }
-      },
-      where: { id: userId }
-    });
+      });
+    } catch (error) {
+      // A concurrent add of the same asset passed the check in the controller
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new HttpException(
+          getReasonPhrase(StatusCodes.CONFLICT),
+          StatusCodes.CONFLICT
+        );
+      }
+
+      throw error;
+    }
   }
 
   public async deleteWatchlistItem({
@@ -77,15 +101,17 @@ export class WatchlistService {
     symbol,
     userId
   }: { userId: string } & AssetProfileIdentifier) {
-    await this.prismaService.user.update({
-      data: {
-        watchlist: {
-          disconnect: {
-            dataSource_symbol: { dataSource, symbol }
-          }
-        }
-      },
-      where: { id: userId }
+    const symbolProfile = await this.prismaService.symbolProfile.findUnique({
+      select: { id: true },
+      where: {
+        dataSource_symbol: { dataSource, symbol }
+      }
+    });
+
+    await this.prismaService.watchlistItem.delete({
+      where: {
+        userId_symbolProfileId: { userId, symbolProfileId: symbolProfile.id }
+      }
     });
   }
 
@@ -93,26 +119,34 @@ export class WatchlistService {
   public async getWatchlistItems(
     userId: string
   ): Promise<WatchlistResponse['watchlist']> {
-    const user = await this.prismaService.user.findUnique({
+    const watchlistItems = await this.prismaService.watchlistItem.findMany({
       select: {
-        watchlist: {
-          select: { dataSource: true, symbol: true }
-        }
+        note: true,
+        symbolProfile: {
+          select: { currency: true, dataSource: true, symbol: true }
+        },
+        targetPrice: true
       },
-      where: { id: userId }
+      where: { userId }
     });
 
+    const assetProfileIdentifiers = watchlistItems.map(
+      ({ symbolProfile: { dataSource, symbol } }) => {
+        return { dataSource, symbol };
+      }
+    );
+
     const [assetProfiles, quotes] = await Promise.all([
-      this.symbolProfileService.getSymbolProfiles(user.watchlist),
+      this.symbolProfileService.getSymbolProfiles(assetProfileIdentifiers),
       this.dataProviderService.getQuotes({
-        items: user.watchlist.map(({ dataSource, symbol }) => {
-          return { dataSource, symbol };
-        })
+        items: assetProfileIdentifiers
       })
     ]);
 
     const watchlist = await Promise.all(
-      user.watchlist.map(async ({ dataSource, symbol }) => {
+      watchlistItems.map(async ({ note, symbolProfile, targetPrice }) => {
+        const { currency, dataSource, symbol } = symbolProfile;
+
         const assetProfile = assetProfiles.find((profile) => {
           return profile.dataSource === dataSource && profile.symbol === symbol;
         });
@@ -133,8 +167,11 @@ export class WatchlistService {
           );
 
         return {
+          currency,
           dataSource,
+          note,
           symbol,
+          targetPrice,
           marketCondition:
             this.benchmarkService.getMarketCondition(performancePercent),
           name: assetProfile?.name,
@@ -167,7 +204,7 @@ export class WatchlistService {
       where: {
         dataSource,
         symbol,
-        watchedBy: { some: { id: userId } }
+        watchedBy: { some: { userId } }
       }
     });
 

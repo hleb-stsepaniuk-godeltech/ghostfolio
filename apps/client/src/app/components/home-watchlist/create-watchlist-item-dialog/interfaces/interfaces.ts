@@ -8,5 +8,7 @@ export interface CreateWatchlistItemDialogParams {
 }
 
 export type CreateWatchlistItemForm = FormGroup<{
+  note: FormControl<string | null>;
   searchSymbol: FormControl<AssetProfileIdentifier | null>;
+  targetPrice: FormControl<number | null>;
 }>;

@@ -36,10 +36,25 @@ export class WatchlistController {
     @Body() data: CreateWatchlistItemDto,
     @Impersonation() { userId }: ImpersonationContext
   ) {
-    return this.watchlistService.createWatchlistItem({
+    const hasWatchlistItem = await this.watchlistService.hasWatchlistItem({
       userId,
       dataSource: data.dataSource,
       symbol: data.symbol
+    });
+
+    if (hasWatchlistItem) {
+      throw new HttpException(
+        getReasonPhrase(StatusCodes.CONFLICT),
+        StatusCodes.CONFLICT
+      );
+    }
+
+    return this.watchlistService.createWatchlistItem({
+      userId,
+      dataSource: data.dataSource,
+      note: data.note ?? null,
+      symbol: data.symbol,
+      targetPrice: data.targetPrice ?? null
     });
   }
 

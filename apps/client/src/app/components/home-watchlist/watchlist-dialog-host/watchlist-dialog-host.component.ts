@@ -6,6 +6,7 @@ import { internalRoutes } from '@ghostfolio/common/routes/routes';
 import { hasScope, scopes } from '@ghostfolio/common/scopes';
 import { DataService } from '@ghostfolio/ui/services';
 
+import { HttpErrorResponse, HttpStatusCode } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -92,7 +93,7 @@ export class GfWatchlistDialogHostComponent implements OnDestroy, OnInit {
     dialogRef
       .afterClosed()
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(({ dataSource, symbol } = {}) => {
+      .subscribe(({ dataSource, note, symbol, targetPrice } = {}) => {
         if (!dataSource || !symbol) {
           this.navigateBack();
 
@@ -100,12 +101,14 @@ export class GfWatchlistDialogHostComponent implements OnDestroy, OnInit {
         }
 
         this.dataService
-          .postWatchlistItem({ dataSource, symbol })
+          .postWatchlistItem({ dataSource, note, symbol, targetPrice })
           .pipe(takeUntilDestroyed(this.destroyRef))
           .subscribe({
-            error: () => {
+            error: (error: HttpErrorResponse) => {
               this.snackBar.open(
-                $localize`Could not add the asset to the watchlist`,
+                error?.status === HttpStatusCode.Conflict
+                  ? $localize`This asset is already on your watchlist`
+                  : $localize`Could not add the asset to the watchlist`,
                 undefined,
                 {
                   duration: ms('3 seconds')

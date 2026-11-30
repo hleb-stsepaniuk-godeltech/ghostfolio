@@ -153,12 +153,44 @@
       </td>
     </ng-container>
 
+    <ng-container matColumnDef="targetPrice">
+      <th *matHeaderCellDef class="px-1 text-end" mat-header-cell>
+        <ng-container i18n>Target Price</ng-container>
+      </th>
+      <td *matCellDef="let element" class="px-1 text-end" mat-cell>
+        @if (isNumber(element?.targetPrice)) {
+          <gf-value
+            class="d-inline-block justify-content-end"
+            [isCurrency]="true"
+            [locale]="locale()"
+            [unit]="element?.currency"
+            [value]="element?.targetPrice"
+          />
+        }
+      </td>
+    </ng-container>
+
     <ng-container matColumnDef="marketCondition">
       <th *matHeaderCellDef mat-header-cell></th>
       <td *matCellDef="let element" class="px-0" mat-cell>
         @if (element?.marketCondition) {
           <div class="text-center" [title]="translate(element.marketCondition)">
             {{ resolveMarketCondition(element.marketCondition).emoji }}
+          </div>
+        }
+      </td>
+    </ng-container>
+
+    <ng-container matColumnDef="note">
+      <th *matHeaderCellDef class="px-1" mat-header-cell></th>
+      <td *matCellDef="let element" class="px-1 text-center" mat-cell>
+        @if (element?.note) {
+          <div
+            class="d-flex justify-content-center"
+            matTooltipPosition="above"
+            [matTooltip]="element.note"
+          >
+            <ion-icon name="document-text-outline" />
           </div>
         }
       </td>
