@@ -14,13 +14,13 @@
 {"row": "ACT-09", "symbol": "openDialog", "label": "host", "quote": ".postWatchlistItem({ dataSource, symbol })"},
 {"row": "ACT-10", "symbol": "openDialog", "label": "host", "quote": "this.homeWatchlistService.triggerRefresh();"},
 {"row": "ACT-10", "symbol": "GfHomeWatchlistComponent.constructor", "label": "watchlist", "quote": "this.loadWatchlistData();"},
-{"row": "ACT-11", "symbol": "openDialog", "label": "host", "quote": "error: () => { this.navigateBack(); },"},
+{"row": "ACT-11", "symbol": "openDialog", "label": "host", "quote": "this.snackBar.open( $localize`Could not add the asset to the watchlist`, undefined, { duration: ms('3 seconds') } ); this.navigateBack();"},
 {"row": "ACT-12", "symbol": "onCancel", "label": "dialog", "quote": "this.dialogRef.close();"},
 {"row": "ACT-12", "symbol": "openDialog", "label": "host", "quote": "if (!dataSource || !symbol) { this.navigateBack(); return; }"},
 {"row": "ACT-13", "symbol": "onCancel", "label": "dialogHtml", "quote": "@if (createWatchlistItemForm.dirty) { <ng-container i18n>Cancel</ng-container> } @else { <ng-container i18n>Close</ng-container> }"},
 {"row": "ACT-14", "symbol": "ngOnDestroy", "label": "host", "quote": "this.dialogRef?.close();"},
 {"row": "Q-01", "symbol": "ngOnInit", "label": "host", "quote": "this.navigateBack();"},
-{"row": "Q-02", "symbol": "openDialog", "label": "host", "quote": "error: () => { this.navigateBack(); },"},
+{"row": "Q-02", "symbol": "openDialog", "label": "host", "quote": "this.snackBar.open( $localize`Could not add the asset to the watchlist`, undefined, { duration: ms('3 seconds') } );"},
 {"row": "Q-03", "symbol": "onSubmit", "label": "dialogHtml", "quote": "(keyup.enter)=\"createWatchlistItemForm.valid && onSubmit()\""},
 {"row": "Q-03", "symbol": "validator", "label": "dialog", "quote": "return { incomplete: false };"}
 ]
