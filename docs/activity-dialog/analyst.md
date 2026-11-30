@@ -53,9 +53,9 @@ The main path adds a Buy of an asset found by search, from the activities page.
 
 **3c. The user picks Fee.** The asset search is replaced by Name. Quantity and Unit Price are hidden and set by the screen. The currency follows the account. [ACT-14, ACT-15, ACT-16, ACT-17] Continues at step 7.
 
-**3d. The user picks Interest.** The asset search is replaced by Name. Quantity and Fee are hidden and set by the screen. The price field is labelled Value. [ACT-14, ACT-15, ACT-16, ACT-17] Continues at step 6.
+**3d. The user picks Interest.** The asset search is replaced by Name. Quantity is hidden and set by the screen. Fee stays visible. The price field is labelled Value. [ACT-14, ACT-15, ACT-16, ACT-17, ACT-32] Continues at step 6.
 
-**3e. The user picks Liability.** The fields match Interest, but Update Cash Balance stays unchecked and locked. [ACT-13, ACT-14, ACT-15, ACT-16, ACT-17] Continues at step 6.
+**3e. The user picks Liability.** The fields match Interest, but Fee is hidden and set by the screen. Update Cash Balance stays unchecked and locked. [ACT-13, ACT-14, ACT-15, ACT-16, ACT-17, ACT-32] Continues at step 6.
 
 **3f. The user picks Valuable.** The fields match Liability. Asset Class and Asset Sub Class appear. [ACT-13, ACT-14, ACT-15, ACT-16, ACT-17, ACT-21] Continues at step 6.
 
@@ -83,7 +83,7 @@ Cells describe adding an activity. Type is the column, so it has no row.
 | Quantity                   | required⁴              | required⁴              | required⁴              | forced 0              | forced 1              | forced 1              | forced 1              | [quantity][dialog-html]                                                                                 |
 | Unit Price, Dividend or Value | required⁴           | required⁴              | required⁴              | forced 0              | required              | required              | required              | [unitPrice][dialog-html]                                                                                |
 | Currency of the price      | preset the asset's currency⁵ | preset the asset's currency⁵ | preset the asset's currency⁵ | from account⁶ | from account⁶ | from account⁶ | from account⁶ | [currencyOfUnitPrice][dialog-html]                                                                      |
-| Fee                        | preset 0               | preset 0               | preset 0               | preset 0              | forced 0              | forced 0              | forced 0              | [fee][dialog-html]                                                                                      |
+| Fee                        | preset 0               | preset 0               | preset 0               | preset 0              | preset 0              | forced 0              | forced 0              | [fee][dialog-html]                                                                                      |
 | Note                       | entered                | entered                | entered                | entered               | entered               | entered               | entered               | [comment][dialog-html], [CreateOrderDto.comment][create-dto]                                            |
 | Asset Class                | not used               | not used               | not used               | not used              | not used              | not used              | entered               | [assetClass][dialog-html], [onSubmit][dialog-html]                                                      |
 | Asset Sub Class            | not used               | not used               | not used               | not used              | not used              | not used              | entered               | [assetSubClass][dialog-html]                                                                            |
@@ -133,7 +133,7 @@ Update mode differs from the cells above:
 | ACT-13 | Update Cash Balance is available when four conditions hold. An account is chosen. The Date is today. The type is not Liability or Valuable. The activity is not a Buy of a manually sourced asset. Otherwise it is unchecked and locked. | [syncUpdateAccountBalanceControl][dialog]                                      |
 | ACT-14 | For Fee, Interest, Liability, Valuable and a manually sourced Buy, the currency is the account's currency, else the base currency. It is set when the type is set, including on open. An Account change updates it for all of these except the manually sourced Buy.                         | [ngOnInit][dialog]                                                             |
 | ACT-15 | Fee, Interest, Liability, Valuable and a manually sourced Buy ask for Name instead of the asset search.                                                                | [ngOnInit][dialog], [name][dialog-html]                                        |
-| ACT-16 | Picking Fee sets Quantity to 0. Picking Interest, Liability or Valuable sets Quantity to 1. Interest, Liability, Valuable and a manually sourced Buy set Fee to 0. | [ngOnInit][dialog]                                                             |
+| ACT-16 | Picking Fee sets Quantity to 0. Picking Interest, Liability or Valuable sets Quantity to 1. Liability, Valuable and a manually sourced Buy set Fee to 0. | [ngOnInit][dialog]                                                             |
 | ACT-17 | The price field reads Dividend for Dividend, Value for Interest, Liability and Valuable, and Unit Price otherwise. Fee hides it and sets it to 0.                      | [unitPrice][dialog-html], [ngOnInit][dialog]                                   |
 | ACT-18 | The market price button shows when four conditions hold. The price currency is the asset's currency. A market price is known. The Date is today. The activity opened as Buy or Sell. | [applyCurrentMarketPrice][dialog-html], [applyCurrentMarketPrice][dialog]      |
 | ACT-19 | The total is Quantity times price plus Fee for Buy, Fee and Valuable. For the other types it is minus Fee. It updates 300 milliseconds after a change. The unit is the price currency, else the base currency.                 | [ngOnInit][dialog]                                                             |
@@ -149,6 +149,7 @@ Update mode differs from the cells above:
 | ACT-29 | The Date picker allows only dates after 1 January 1970.                                                                                                                     | [date][dialog-html], [CreateOrderDto.date][create-dto]                         |
 | ACT-30 | The save check rejects a negative Quantity, price or Fee. | [CreateOrderDto.quantity][create-dto], [CreateOrderDto.unitPrice][create-dto], [CreateOrderDto.fee][create-dto] |
 | ACT-31 | Save stays disabled while Type, Date, Fee, Quantity, the price or the price currency is empty. This holds for hidden fields too. Update mode skips the locked Type. | [type][dialog-html], [date][dialog-html], [fee][dialog-html], [quantity][dialog-html], [unitPrice][dialog-html], [currencyOfUnitPrice][dialog-html], [onSubmit][dialog-html] |
+| ACT-32 | The Fee field is hidden for Liability and Valuable. It shows for Buy, Sell, Dividend, Fee and Interest. | [fee][dialog-html] |
 
 ## Behaviour to confirm
 
