@@ -141,14 +141,18 @@ export class GfButtonComponent {}
 
 | ID | Rule | Source |
 | --- | --- | --- |
-| ACT-01 | Quantity is hidden for valuables. | \`app/feature/dialog/dialog.html quantity "[class.d-none]="type === 'VALUABLE'""\` |
+| ACT-01 | Quantity is hidden for valuables. | [quantity][dialog-html] |
 | ACT-02 | Retired: merged into ACT-01. | |
+
+[dialog-html]: ../../app/feature/dialog/dialog.html
 `,
   'docs/feature/developer.md': `# Feature
 
 ## Gotchas
 
-- DEV-01. Submit returns the buy type. \`app/feature/dialog/dialog.component.ts GfDialogComponent.submit "Type.BUY"\`
+- DEV-01. Submit returns the buy type. [GfDialogComponent.submit][dialog]
+
+[dialog]: ../../app/feature/dialog/dialog.component.ts
 `,
   'ui/i18n.ts': `export function translate(key: string) {\n  return key;\n}\n`,
   'prisma/schema.prisma': `

@@ -18,6 +18,16 @@ export interface TextUnit {
   text: string;
 }
 
+// [label]: target, on a line of its own. It renders as nothing.
+export interface LinkDefinition {
+  // Right after a table row or paragraph line, where it renders as text
+  interrupts: boolean;
+  // Lowercase, as labels match without regard to case
+  label: string;
+  line: number;
+  target: string;
+}
+
 export interface CodeSpan {
   content: string;
   end: number;
@@ -32,11 +42,13 @@ const FENCE = /^\s*(`{3,}(?=[^`]*$)|~{3,})/;
 const HEADING = /^\s{0,3}#{1,6}\s+(.*?)(\s+#+)?\s*$/;
 const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+(.*)$/;
 const RETIRED = /^[*_]*Retired:/;
+const DEFINITION = /^ {0,3}\[([^[\]]+)\]:\s*(<[^<>]+>|\S+)\s*$/;
 
 export function parseMarkdown(markdown: string) {
   const lines = markdown.split(/\r?\n/);
   const units: TextUnit[] = [];
   const rows: TableRow[] = [];
+  const definitions: LinkDefinition[] = [];
   let block: { line: number; parts: string[] } | undefined;
   let fence: { line: number; marker: string } | undefined;
   let inComment = false;
@@ -82,6 +94,24 @@ export function parseMarkdown(markdown: string) {
 
     if (line.trim() === '') {
       flush();
+
+      continue;
+    }
+
+    const definition = DEFINITION.exec(line);
+
+    if (definition) {
+      const previous = lines[i - 1]?.trim() ?? '';
+
+      flush();
+      definitions.push({
+        interrupts:
+          previous !== '' &&
+          !(DEFINITION.test(lines[i - 1]) && definitions.at(-1)?.line === i),
+        label: definition[1].trim().replace(/\s+/g, ' ').toLowerCase(),
+        line: lineNumber,
+        target: definition[2].replace(/^<(.*)>$/, '$1')
+      });
 
       continue;
     }
@@ -155,7 +185,7 @@ export function parseMarkdown(markdown: string) {
 
   flush();
 
-  return { rows, unclosedFence: fence?.line, units };
+  return { definitions, rows, unclosedFence: fence?.line, units };
 }
 
 // GFM: cells split on every unescaped pipe, code spans included, and \|

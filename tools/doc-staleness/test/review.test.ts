@@ -31,9 +31,12 @@ two lines.
 
 | ID | Rule | Source |
 | --- | --- | --- |
-| ACT-01 | Quantity is hidden for valuables. | \`app/feature/dialog/dialog.html quantity "[class.d-none]="type === 'VALUABLE'""\` |
+| ACT-01 | Quantity is hidden for valuables. | [quantity][dialog-html] |
 | ACT-02 | Retired: merged into ACT-01. | |
-| ACT-03 | Submit sends the buy type. | \`app/feature/dialog/dialog.component.ts GfDialogComponent.submit "Type.BUY"\` |
+| ACT-03 | Submit sends the buy type. | [GfDialogComponent.submit][dialog] |
+
+[dialog-html]: ../../app/feature/dialog/dialog.html
+[dialog]: ../../app/feature/dialog/dialog.component.ts
 `;
 
 const items = docItems(DOC, MARKDOWN);
@@ -65,10 +68,13 @@ describe('docItems', () => {
     assert.deepEqual(row.citations, [
       {
         file: 'app/feature/dialog/dialog.component.ts',
-        fragment: 'Type.BUY',
         locator: 'GfDialogComponent.submit'
       }
     ]);
+  });
+
+  test('a row counts the definition lines of the labels it cites', () => {
+    assert.deepEqual(byId(`${DOC}:17`).contextLines, [13, 14, 20]);
   });
 
   test('a flow step lists the rows it references', () => {
@@ -170,6 +176,18 @@ describe('selectItems', () => {
     );
   });
 
+  test('a changed definition requires every row that cites its label', () => {
+    const required = selectItems(items, {
+      changedLines: { [DOC]: new Set([20]) },
+      isTouched: none
+    });
+
+    assert.deepEqual(
+      required.map(({ id }) => id),
+      [`${DOC}:9`, `${DOC}:17`]
+    );
+  });
+
   test('nothing changed, nothing required', () => {
     assert.deepEqual(
       selectItems(items, { changedLines: {}, isTouched: none }),
@@ -181,12 +199,10 @@ describe('selectItems', () => {
 describe('citationTouched', () => {
   const submit = {
     file: 'app/feature/dialog/dialog.component.ts',
-    fragment: 'Type.BUY',
     locator: 'GfDialogComponent.submit'
   };
   const constructorCitation = {
     ...submit,
-    fragment: 'userService',
     locator: 'GfDialogComponent.constructor'
   };
   const touched = (

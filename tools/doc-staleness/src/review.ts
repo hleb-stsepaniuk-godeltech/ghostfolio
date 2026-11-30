@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 
-import { parseCitation, type Citation } from './citation.ts';
+import { findCitations, type Citation } from './citation.ts';
 import type { FileChange } from './git.ts';
 import type { Manifest } from './manifest.ts';
-import { findCodeSpans, parseMarkdown, type TableRow } from './markdown.ts';
+import { parseMarkdown, type TableRow } from './markdown.ts';
 import type { RegenConfig } from './regen.ts';
 import type { Repo } from './repo.ts';
 import { CitationResolver } from './resolvers.ts';
@@ -16,8 +16,9 @@ export interface DocItem {
   citations: Citation[];
   doc: string;
   endLine: number;
-  // Table rows only: the header and delimiter lines of their table
-  headerLines?: number[];
+  // Other lines that change what it claims: for a table row its header and
+  // delimiter, and the definition line of each label it cites
+  contextLines: number[];
   id: string;
   line: number;
   // Row IDs and branch labels it references, such as ACT-03 or 9a
@@ -50,7 +51,9 @@ export function docItems(doc: string, markdown: string): DocItem[] {
   const seenRows = new Set<TableRow>();
   let headerLine = 0;
 
-  for (const unit of parseMarkdown(markdown).units) {
+  const { definitions, units: allUnits } = parseMarkdown(markdown);
+
+  for (const unit of allUnits) {
     const { row } = unit;
 
     // Table headers and headings claim nothing on their own
@@ -86,16 +89,23 @@ export function docItems(doc: string, markdown: string): DocItem[] {
         : undefined
       : BRANCH_LABEL.exec(unit.text)?.[1];
 
-    items.push({
-      // A row means what its header says, so a header edit changes it
-      ...(row ? { headerLines: [headerLine, headerLine + 1] } : {}),
-      citations: units.flatMap((part) =>
-        findCodeSpans(part).flatMap((span) => {
-          const parsed = parseCitation(span.content);
+    const found = units.flatMap((part) =>
+      findCitations(part, doc, definitions).flatMap((result) =>
+        result.kind === 'citation' ? [result] : []
+      )
+    );
+    const labels = new Set(found.map(({ label }) => label));
 
-          return parsed.kind === 'citation' ? [parsed.citation] : [];
-        })
-      ),
+    items.push({
+      citations: found.map(({ citation }) => citation),
+      // A row means what its header says, and a citation is where its label
+      // points, so an edit to either changes the item
+      contextLines: [
+        ...(row ? [headerLine, headerLine + 1] : []),
+        ...definitions
+          .filter(({ label }) => labels.has(label))
+          .map(({ line }) => line)
+      ],
       doc,
       endLine: unit.line + (row ? 0 : (unit.text.match(/\n/g)?.length ?? 0)),
       id: `${doc}:${unit.line}`,
@@ -174,7 +184,7 @@ export function selectItems(
             { length: item.endLine - item.line + 1 },
             (_, k) => item.line + k
           ),
-          ...(item.headerLines ?? [])
+          ...item.contextLines
         ].some((line) => lines.has(line)));
 
     if (changed) {
@@ -351,7 +361,7 @@ export const UNSUPPORTED_KINDS = [
 
 export interface UnsupportedClaim {
   claim: string;
-  // A citation-style reference to the code that decides it
+  // The file and symbol that decide it, as <file> <symbol>
   code: string;
   item: string;
   kind?: (typeof UNSUPPORTED_KINDS)[number];

@@ -32,7 +32,7 @@ Work through the docs row by row. Fix each problem as you find it, with Edit.
 
 1. Split each row, cell, footnote and step into its claims: one per type, mode, value and condition it names. Write the list out before you judge the row.
 2. For each claim, find the code that decides it and re-read it in full, including any helper it calls. List every clause of every condition. Fix the row until it names each one.
-3. Each claim has a citation that shows it. A citation of the Valuable branch doesn't show what the Interest branch sets. Add the missing one.
+3. Each claim links the symbol that decides it. When a second symbol decides part of it, such as the host's defaults next to the dialog's type handler, link both.
 4. For each subscription in the source set, write out every path that fires it: the user's change, each `setValue` or `updateValueAndValidity` call at open in add, clone and update mode, and each other subscription that sets the control. Then check each row about that control on each path. A row that says "opens unchanged" or "picking an asset" is wrong when an open path changes it too.
 5. A claim about code outside the source set, or one only a comment states, is cut.
 6. Compare rows that describe the same behaviour, such as a rule and a footnote, or an analyst rule and a gotcha. Make their conditions match.
@@ -61,7 +61,7 @@ Each item needs a row that states it. Add a missing one at the end of its table 
 
 ## 6. Check
 
-Run `node tools/doc-staleness/src/cli.ts check --docs-only $ARGUMENTS`. Fix every problem it prints and run it again, at most 3 runs in all. A fragment that matches more than once gets a longer fragment.
+Run `node tools/doc-staleness/src/cli.ts check --docs-only $ARGUMENTS`. Fix every problem it prints and run it again, at most 3 runs in all.
 
 ## 7. Summary
 
