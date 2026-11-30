@@ -1,7 +1,13 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, relative, sep } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 
 import { checkManifest, recordState, type CheckResult } from './check.ts';
 import {
@@ -40,6 +46,7 @@ import {
   type ReviewOutput,
   type UnsupportedClaim
 } from './review.ts';
+import { buildSite } from './site.ts';
 import { computeSourceSet, describeSourceSet } from './source-set.ts';
 
 const USAGE = `Usage: node tools/doc-staleness/src/cli.ts <command>
@@ -73,7 +80,11 @@ const USAGE = `Usage: node tools/doc-staleness/src/cli.ts <command>
                                   the label decision and warnings as JSON and
                                   the PR comment as markdown, empty when
                                   nothing was flagged. Exits 0 unless it
-                                  crashed: the review is advice`;
+                                  crashed: the review is advice
+  site --out <dir> --repo <owner/name> [--commit <sha>]
+                                  render every manifest's docs to a static
+                                  site, citations linked to GitHub at the
+                                  commit, HEAD by default`;
 
 class UsageError extends Error {}
 
@@ -725,6 +736,35 @@ function sources([id]: string[]) {
   return 0;
 }
 
+function site(args: string[]) {
+  const out = optionValue(args, '--out', 'dir');
+  const repo = optionValue(args, '--repo', 'owner/name');
+  const commit = args.includes('--commit')
+    ? optionValue(args, '--commit', 'sha')
+    : headCommit(REPO_ROOT);
+
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) {
+    throw new UsageError(`--repo must be owner/name, got '${repo}'`);
+  }
+
+  const pages = buildSite(
+    createFsRepo(REPO_ROOT),
+    findManifests(REPO_ROOT).map(({ manifest }) => manifest),
+    { commit, repo }
+  );
+
+  for (const [path, html] of pages) {
+    const file = join(out, path);
+
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, html);
+  }
+
+  console.log(`Wrote ${pages.size} pages to ${out}`);
+
+  return 0;
+}
+
 const commands: Record<string, (args: string[]) => number> = {
   changed,
   check,
@@ -736,6 +776,7 @@ const commands: Record<string, (args: string[]) => number> = {
   regen,
   review,
   'review-items': reviewItemsCommand,
+  site,
   sources
 };
 

@@ -1,0 +1,63 @@
+name: Docs site
+
+# Renders the feature docs to a static site on GitHub Pages, so an analyst
+# reads them without git. Citations link to the code at the pushed commit.
+# Needs Settings > Pages > Source set to GitHub Actions.
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+# A newer push supersedes a deploy that has not started, a running one finishes
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+# Only the deploy job can publish, so `npm ci` runs without Pages rights
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Use Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: 'npm'
+
+      # The doc tool renders with marked and parses with the repo's compiler
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the site
+        run: |
+          node tools/doc-staleness/src/cli.ts site \
+            --out "$RUNNER_TEMP/site" \
+            --repo "$GITHUB_REPOSITORY" \
+            --commit "$GITHUB_SHA"
+
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
