@@ -1,12 +1,7 @@
 {
   "model": "claude-sonnet-5-5",
   "modelEnv": "DOC_REGEN_MODEL",
-  "allowedTools": [
-    "Read",
-    "Grep",
-    "Glob",
-    "Bash(node tools/doc-staleness/src/cli.ts plan *)",
-    "Bash(node tools/doc-staleness/src/cli.ts diff *)",
-    "Bash(node tools/doc-staleness/src/cli.ts check *)"
-  ]
+  "instructions": "tools/doc-staleness/prompts/regen.md",
+  "allowedTools": [],
+  "disallowedTools": ["Agent", "Bash", "NotebookEdit", "WebFetch", "WebSearch"]
 }

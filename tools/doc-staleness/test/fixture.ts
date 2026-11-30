@@ -154,6 +154,14 @@ export class GfButtonComponent {}
 
 [dialog]: ../../app/feature/dialog/dialog.component.ts
 `,
+  'docs/feature/analyst.quotes.json': `[
+  {"row": "ACT-01", "symbol": "quantity", "label": "dialog-html", "quote": "formControlName=\\"quantity\\""}
+]
+`,
+  'docs/feature/developer.quotes.json': `[
+  {"row": "Gotchas", "symbol": "GfDialogComponent.submit", "label": "dialog", "quote": "Type.BUY"}
+]
+`,
   'ui/i18n.ts': `export function translate(key: string) {\n  return key;\n}\n`,
   'prisma/schema.prisma': `
 model Tag {

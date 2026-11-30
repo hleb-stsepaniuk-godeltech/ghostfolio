@@ -1,14 +1,16 @@
 import { checkDoc } from './doc-checks.ts';
 import { hashPrompts, hashSources } from './hash.ts';
 import type { Manifest } from './manifest.ts';
+import { checkQuotes } from './quotes.ts';
 import type { Repo } from './repo.ts';
 import { CitationResolver } from './resolvers.ts';
 
 // 'stale' needs a regen. 'error' needs a human: the source set or a doc
-// cannot be read. 'citation', 'sentence' and 'format' point at a doc line.
+// cannot be read. 'citation', 'sentence', 'format' and 'quote' point at a doc or its quote
+// file.
 export interface Problem {
   doc?: string;
-  kind: 'citation' | 'error' | 'format' | 'sentence' | 'stale';
+  kind: 'citation' | 'error' | 'format' | 'quote' | 'sentence' | 'stale';
   line?: number;
   message: string;
 }
@@ -92,7 +94,10 @@ export function checkManifest(
   const resolver = new CitationResolver(repo);
 
   for (const doc of manifest.docs) {
-    problems.push(...checkDoc(repo, resolver, doc));
+    problems.push(
+      ...checkDoc(repo, resolver, doc),
+      ...checkQuotes(repo, resolver, doc)
+    );
   }
 
   return { id: manifest.id, ok: problems.length === 0, problems };

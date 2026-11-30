@@ -12,6 +12,9 @@ export interface TableRow {
 export interface TextUnit {
   // Lowercase header of the column, for table cells only
   column?: string;
+  heading?: boolean;
+  // A list item's marker without its dot, such as 3 or -
+  item?: string;
   line: number;
   row?: TableRow;
   // Lines of a wrapped paragraph are joined with \n
@@ -40,7 +43,7 @@ const DELIMITER_ROW = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
 // info string cannot hold a backtick, else the line is an inline code span.
 const FENCE = /^\s*(`{3,}(?=[^`]*$)|~{3,})/;
 const HEADING = /^\s{0,3}#{1,6}\s+(.*?)(\s+#+)?\s*$/;
-const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+(.*)$/;
+const LIST_ITEM = /^\s*(?:([-*+])|(\d+)[.)])\s+(.*)$/;
 const RETIRED = /^[*_]*Retired:/;
 const DEFINITION = /^ {0,3}\[([^[\]]+)\]:\s*(<[^<>]+>|\S+)\s*$/;
 
@@ -49,13 +52,17 @@ export function parseMarkdown(markdown: string) {
   const units: TextUnit[] = [];
   const rows: TableRow[] = [];
   const definitions: LinkDefinition[] = [];
-  let block: { line: number; parts: string[] } | undefined;
+  let block: { item?: string; line: number; parts: string[] } | undefined;
   let fence: { line: number; marker: string } | undefined;
   let inComment = false;
 
   const flush = () => {
     if (block) {
-      units.push({ line: block.line, text: block.parts.join('\n') });
+      units.push({
+        ...(block.item === undefined ? {} : { item: block.item }),
+        line: block.line,
+        text: block.parts.join('\n')
+      });
       block = undefined;
     }
   };
@@ -162,7 +169,7 @@ export function parseMarkdown(markdown: string) {
 
     if (heading) {
       flush();
-      units.push({ line: lineNumber, text: heading[1] });
+      units.push({ heading: true, line: lineNumber, text: heading[1] });
 
       continue;
     }
@@ -171,7 +178,11 @@ export function parseMarkdown(markdown: string) {
 
     if (listItem) {
       flush();
-      block = { line: lineNumber, parts: [listItem[1]] };
+      block = {
+        item: listItem[1] ?? listItem[2],
+        line: lineNumber,
+        parts: [listItem[3]]
+      };
 
       continue;
     }

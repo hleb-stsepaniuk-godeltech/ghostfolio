@@ -72,6 +72,32 @@ describe('check', () => {
     ]);
   });
 
+  test('fails a doc whose quote is not in the cited symbol', () => {
+    const repo = makeRepo({
+      'docs/feature/analyst.quotes.json': JSON.stringify([
+        {
+          label: 'dialog-html',
+          quote: 'formControlName="fee"',
+          row: 'ACT-01',
+          symbol: 'quantity'
+        }
+      ])
+    });
+
+    assert.deepEqual(
+      checkManifest(repo, makeManifest(), { docsOnly: true }).problems,
+      [
+        {
+          doc: 'docs/feature/analyst.md',
+          kind: 'quote',
+          line: 7,
+          message:
+            'quote "formControlName="fee"" of ACT-01 not found in quantity (app/feature/dialog/dialog.html)'
+        }
+      ]
+    );
+  });
+
   test('reports a source set that cannot be computed as an error', () => {
     const manifest = recordState(makeRepo(), makeManifest(), 'abc123');
     const broken = makeRepo({
