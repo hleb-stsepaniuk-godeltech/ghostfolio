@@ -191,13 +191,16 @@ function createWatchlistItem({
     dataSource,
     name,
     symbol,
+    currency: 'USD',
     marketCondition: 'BEAR_MARKET',
+    note: null,
     performances: {
       allTimeHigh: {
         performancePercent,
         date: new Date('2024-01-01T00:00:00')
       }
     },
+    targetPrice: null,
     trend50d: 'UP',
     trend200d: 'DOWN'
   };

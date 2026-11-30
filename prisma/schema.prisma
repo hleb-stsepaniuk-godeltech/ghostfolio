@@ -258,7 +258,7 @@ model SymbolProfile {
   url                    String?
   user                   User?                  @relation(fields: [userId], onDelete: Cascade, references: [id])
   userId                 String?
-  watchedBy              User[]                 @relation("UserWatchlist")
+  watchedBy              WatchlistItem[]
 
   @@unique([dataSource, symbol])
   @@index([assetClass])
@@ -329,7 +329,7 @@ model User {
   tags          Tag[]
   thirdPartyId  String?
   updatedAt     DateTime        @updatedAt
-  watchlist     SymbolProfile[] @relation("UserWatchlist")
+  watchlist     WatchlistItem[]
   SymbolProfile SymbolProfile[]
 
   @@index([accessToken])
@@ -337,6 +337,19 @@ model User {
   @@index([provider])
   @@index([role])
   @@index([thirdPartyId])
+}
+
+model WatchlistItem {
+  createdAt       DateTime      @default(now())
+  note            String?
+  symbolProfile   SymbolProfile @relation(fields: [symbolProfileId], onDelete: Cascade, references: [id])
+  symbolProfileId String
+  targetPrice     Float?
+  user            User          @relation(fields: [userId], onDelete: Cascade, references: [id])
+  userId          String
+
+  @@id([userId, symbolProfileId])
+  @@index([symbolProfileId])
 }
 
 enum AccessType {

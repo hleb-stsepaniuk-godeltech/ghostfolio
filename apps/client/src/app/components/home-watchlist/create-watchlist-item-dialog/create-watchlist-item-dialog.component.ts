@@ -1,8 +1,15 @@
 import type { AssetProfileIdentifier } from '@ghostfolio/common/interfaces';
 import { GfSymbolAutocompleteComponent } from '@ghostfolio/ui/symbol-autocomplete';
 
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  inject,
+  viewChild
+} from '@angular/core';
+import {
+  AbstractControl,
   FormControl,
   FormGroup,
   FormsModule,
@@ -13,8 +20,11 @@ import {
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
 
 import { CreateWatchlistItemForm } from './interfaces/interfaces';
+
+const NOTE_MAXIMUM_LENGTH = 500;
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -25,6 +35,7 @@ import { CreateWatchlistItemForm } from './interfaces/interfaces';
     MatButtonModule,
     MatDialogModule,
     MatFormFieldModule,
+    MatInputModule,
     ReactiveFormsModule
   ],
   selector: 'gf-create-watchlist-item-dialog',
@@ -32,11 +43,23 @@ import { CreateWatchlistItemForm } from './interfaces/interfaces';
   templateUrl: 'create-watchlist-item-dialog.html'
 })
 export class GfCreateWatchlistItemDialogComponent {
+  protected readonly NOTE_MAXIMUM_LENGTH = NOTE_MAXIMUM_LENGTH;
+
+  // Declared before the form, whose validators run on construction
+  private readonly targetPriceInput =
+    viewChild<ElementRef<HTMLInputElement>>('targetPriceInput');
+
   protected readonly createWatchlistItemForm: CreateWatchlistItemForm =
     new FormGroup(
       {
+        note: new FormControl<string | null>(null, [
+          Validators.maxLength(NOTE_MAXIMUM_LENGTH)
+        ]),
         searchSymbol: new FormControl<AssetProfileIdentifier | null>(null, [
           Validators.required
+        ]),
+        targetPrice: new FormControl<number | null>(null, [
+          (control) => this.isPositive(control)
         ])
       },
       {
@@ -52,11 +75,31 @@ export class GfCreateWatchlistItemDialogComponent {
   }
 
   protected onSubmit() {
+    const { note, searchSymbol, targetPrice } =
+      this.createWatchlistItemForm.controls;
+
     this.dialogRef.close({
-      dataSource:
-        this.createWatchlistItemForm.controls.searchSymbol.value?.dataSource,
-      symbol: this.createWatchlistItemForm.controls.searchSymbol.value?.symbol
+      dataSource: searchSymbol.value?.dataSource,
+      note: note.value?.trim() || null,
+      symbol: searchSymbol.value?.symbol,
+      targetPrice: targetPrice.value ?? null
     });
+  }
+
+  private isPositive(
+    control: AbstractControl<number | null>
+  ): ValidationErrors | null {
+    // A number input reports text it cannot parse, like "1e", as an empty
+    // value, which only validity.badInput tells apart from an empty field
+    if (this.targetPriceInput()?.nativeElement.validity?.badInput) {
+      return { positive: true };
+    }
+
+    if (control.value === null || control.value > 0) {
+      return null;
+    }
+
+    return { positive: true };
   }
 
   private validator(control: CreateWatchlistItemForm): ValidationErrors {

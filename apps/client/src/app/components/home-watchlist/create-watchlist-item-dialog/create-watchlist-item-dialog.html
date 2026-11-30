@@ -10,6 +10,28 @@
       <mat-label i18n>Name, symbol or ISIN</mat-label>
       <gf-symbol-autocomplete formControlName="searchSymbol" />
     </mat-form-field>
+    <mat-form-field appearance="outline" class="w-100">
+      <mat-label i18n>Target price</mat-label>
+      <input
+        #targetPriceInput
+        formControlName="targetPrice"
+        matInput
+        min="0"
+        type="number"
+      />
+      @if (createWatchlistItemForm.controls.targetPrice.hasError('positive')) {
+        <mat-error i18n>Enter a price greater than 0</mat-error>
+      }
+    </mat-form-field>
+    <mat-form-field appearance="outline" class="w-100">
+      <mat-label i18n>Note</mat-label>
+      <textarea
+        formControlName="note"
+        matInput
+        rows="3"
+        [maxlength]="NOTE_MAXIMUM_LENGTH"
+      ></textarea>
+    </mat-form-field>
   </div>
   <div class="d-flex justify-content-end" mat-dialog-actions>
     <button mat-button type="button" (click)="onCancel()">
@@ -23,7 +45,11 @@
       color="primary"
       mat-flat-button
       type="submit"
-      [disabled]="createWatchlistItemForm.hasError('incomplete')"
+      [disabled]="
+        createWatchlistItemForm.hasError('incomplete') ||
+        createWatchlistItemForm.controls.targetPrice.invalid ||
+        createWatchlistItemForm.controls.note.invalid
+      "
     >
       <ng-container i18n>Save</ng-container>
     </button>

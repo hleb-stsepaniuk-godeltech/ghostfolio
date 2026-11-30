@@ -4,11 +4,7 @@ import {
   getLowercase,
   resolveMarketCondition
 } from '@ghostfolio/common/helper';
-import {
-  AssetProfileIdentifier,
-  Benchmark,
-  User
-} from '@ghostfolio/common/interfaces';
+import { AssetProfileIdentifier, User } from '@ghostfolio/common/interfaces';
 import { NotificationService } from '@ghostfolio/ui/notifications';
 
 import {
@@ -30,10 +26,15 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatSort, MatSortModule } from '@angular/material/sort';
 import { MatTableDataSource, MatTableModule } from '@angular/material/table';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { IonIcon } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
-import { ellipsisHorizontal, trashOutline } from 'ionicons/icons';
+import {
+  documentTextOutline,
+  ellipsisHorizontal,
+  trashOutline
+} from 'ionicons/icons';
 import { isNumber, round } from 'lodash-es';
 import { NgxSkeletonLoaderModule } from 'ngx-skeleton-loader';
 
@@ -43,6 +44,7 @@ import { GfTrendIndicatorComponent } from '../trend-indicator/trend-indicator.co
 import { GfValueComponent } from '../value/value.component';
 import { GfBenchmarkDetailDialogComponent } from './benchmark-detail-dialog/benchmark-detail-dialog.component';
 import { BenchmarkDetailDialogParams } from './benchmark-detail-dialog/interfaces/interfaces';
+import { BenchmarkItem } from './interfaces/interfaces';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -55,6 +57,7 @@ import { BenchmarkDetailDialogParams } from './benchmark-detail-dialog/interface
     MatMenuModule,
     MatSortModule,
     MatTableModule,
+    MatTooltipModule,
     NgxSkeletonLoaderModule,
     RouterModule
   ],
@@ -64,20 +67,22 @@ import { BenchmarkDetailDialogParams } from './benchmark-detail-dialog/interface
   templateUrl: './benchmark.component.html'
 })
 export class GfBenchmarkComponent implements OnInit {
-  public readonly benchmarks = input<Benchmark[]>();
+  public readonly benchmarks = input<BenchmarkItem[]>();
   public readonly deviceType = input.required<string>();
   public readonly hasPermissionToDeleteItem = input<boolean>();
   public readonly hasPermissionToOpenDetails = input(true);
   public readonly locale = input(getLocale());
   public readonly showIcon = input(false);
+  public readonly showNote = input(false);
   public readonly showSymbol = input(true);
+  public readonly showTargetPrice = input(false);
   public readonly user = input<User>();
 
   public readonly itemDeleted = output<AssetProfileIdentifier>();
 
   protected readonly sort = viewChild(MatSort);
 
-  protected readonly dataSource = new MatTableDataSource<Benchmark>([]);
+  protected readonly dataSource = new MatTableDataSource<BenchmarkItem>([]);
 
   protected readonly displayedColumns = computed(() => {
     return [
@@ -88,7 +93,9 @@ export class GfBenchmarkComponent implements OnInit {
         : []),
       'date',
       'change',
+      ...(this.showTargetPrice() ? ['targetPrice'] : []),
       'marketCondition',
+      ...(this.showNote() ? ['note'] : []),
       'actions'
     ];
   });
@@ -122,7 +129,7 @@ export class GfBenchmarkComponent implements OnInit {
       }
     });
 
-    addIcons({ ellipsisHorizontal, trashOutline });
+    addIcons({ documentTextOutline, ellipsisHorizontal, trashOutline });
   }
 
   public ngOnInit() {
