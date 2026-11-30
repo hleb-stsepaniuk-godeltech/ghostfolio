@@ -1,6 +1,6 @@
 ---
 description: Check a feature's docs against its code, item by item
-argument-hint: <doc id> [--full]
+argument-hint: <doc id> [--full] [--since <sha>]
 ---
 
 Review the docs of the feature in `$ARGUMENTS` against the code. You did not write them and you have no notes from whoever did. The code is the only authority. This runs headless, so never ask a question.

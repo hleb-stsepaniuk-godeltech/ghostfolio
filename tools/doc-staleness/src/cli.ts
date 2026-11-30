@@ -1,14 +1,16 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative, sep } from 'node:path';
 
 import { checkManifest, recordState, type CheckResult } from './check.ts';
 import {
   credentialProblem,
   formatProblem,
   renderComment,
+  reviewOutcome,
   triage,
+  type CiReviewReport,
   type RegenReport
 } from './ci.ts';
 import {
@@ -34,6 +36,7 @@ import {
   loadReviewConfig,
   reviewArgs,
   reviewItems,
+  verifiedCommitIn,
   type ReviewOutput,
   type UnsupportedClaim
 } from './review.ts';
@@ -51,17 +54,26 @@ const USAGE = `Usage: node tools/doc-staleness/src/cli.ts <command>
   diff <id>                       the source-set diff an update run reads
   regen <id>                      run /regen-docs, then /verify-docs, headless,
                                   then check the docs
-  review-items <id> [--full]      what the reviewer must check, as JSON
-  review <id> [--full] [--out <file>]
+  review-items <id> [--full] [--since <sha>]
+                                  what the reviewer must check, as JSON
+  review <id> [--full] [--since <sha>] [--out <file>]
                                   run /review-docs headless, exit 1 when a
                                   claim is unsupported or a required item
                                   was not checked. Without --full it checks
-                                  what changed since the verified commit
+                                  what changed since the verified commit, or
+                                  since <sha>
   ci --out <file> --comment <file>
                                   check every doc, regen the stale ones and
                                   record them when all pass, exit 1 otherwise.
                                   Writes the reports as JSON and the PR comment
-                                  as markdown, empty when every doc was fresh`;
+                                  as markdown, empty when every doc was fresh
+  ci-review --reports <file> --before <sha> --out <file> --comment <file>
+                                  review each doc the ci reports regenerated,
+                                  since its verified commit at <sha>. Writes
+                                  the label decision and warnings as JSON and
+                                  the PR comment as markdown, empty when
+                                  nothing was flagged. Exits 0 unless it
+                                  crashed: the review is advice`;
 
 class UsageError extends Error {}
 
@@ -349,38 +361,74 @@ function runRegen(id: string): RegenReport {
   };
 }
 
-function getReviewItems(args: string[]) {
-  const full = args.includes('--full');
+interface ReviewOptions {
+  // undefined: since the verified commit. null: no base, a full review.
+  since?: string | null;
+  full: boolean;
+}
+
+function parseReviewArgs(args: string[]) {
   const [id] = args.filter(
-    (arg, i) => !arg.startsWith('--') && args[i - 1] !== '--out'
+    (arg, i) =>
+      !arg.startsWith('--') && !['--out', '--since'].includes(args[i - 1])
   );
+  const options: ReviewOptions = {
+    full: args.includes('--full'),
+    ...(args.includes('--since')
+      ? { since: optionValue(args, '--since', 'sha') }
+      : {})
+  };
+
+  return { id, options };
+}
+
+function getReviewItems(id: string | undefined, { full, since }: ReviewOptions) {
   const { manifest } = getManifest(id);
 
-  return reviewItems(createFsRepo(REPO_ROOT), manifest, full, {
-    changesSince: (since) => changesSince(REPO_ROOT, since),
-    docDiff: (since, path) => zeroContextDiff(REPO_ROOT, since, path),
-    fileAtCommit: (since, path) => fileAtCommit(REPO_ROOT, since, path)
-  });
+  return reviewItems(
+    createFsRepo(REPO_ROOT),
+    manifest,
+    full,
+    {
+      changesSince: (base) => changesSince(REPO_ROOT, base),
+      docDiff: (base, path) => zeroContextDiff(REPO_ROOT, base, path),
+      fileAtCommit: (base, path) => fileAtCommit(REPO_ROOT, base, path)
+    },
+    since
+  );
 }
 
 // What the reviewer must check. The review command runs this itself, the
 // script runs it again to judge the result, so both see the same list.
 function reviewItemsCommand(args: string[]) {
-  console.log(JSON.stringify(getReviewItems(args), null, 2));
+  const { id, options } = parseReviewArgs(args);
+
+  console.log(JSON.stringify(getReviewItems(id, options), null, 2));
 
   return 0;
+}
+
+function review(args: string[]) {
+  const { id, options } = parseReviewArgs(args);
+  const out = args.includes('--out') ? optionValue(args, '--out') : undefined;
+  const report = runReview(id, options);
+
+  if (out) {
+    writeFileSync(out, `${JSON.stringify(report, null, 2)}\n`);
+  }
+
+  return report.ok ? 0 : 1;
 }
 
 // An independent run that sees only the docs and the code: no regen
 // reasoning, no change summary. The script, not the model, decides the
 // verdict.
-function review(args: string[]) {
-  const items = getReviewItems(args);
-  const outIndex = args.indexOf('--out');
-  const out = outIndex === -1 ? undefined : optionValue(args, '--out');
+function runReview(id: string | undefined, options: ReviewOptions) {
+  const items = getReviewItems(id, options);
   const report = {
     base: items.base,
     costUsd: null as number | null,
+    credential: null as 'missing' | 'rejected' | null,
     // Tokens and turns of the run, to size the review chunks
     run: null as null | {
       durationMs: number | null;
@@ -400,17 +448,13 @@ function review(args: string[]) {
     unsupported: [] as UnsupportedClaim[]
   };
   const finish = () => {
-    if (out) {
-      writeFileSync(out, `${JSON.stringify(report, null, 2)}\n`);
-    }
-
     for (const problem of report.problems) {
       console.log(`  ${problem}`);
     }
 
     console.log(`${report.ok ? 'clean' : 'FAIL '} ${items.id}`);
 
-    return report.ok ? 0 : 1;
+    return report;
   };
 
   console.log(
@@ -428,11 +472,13 @@ function review(args: string[]) {
       loadReviewConfig(REPO_ROOT),
       items.id,
       items.mode === 'full',
-      process.env
+      process.env,
+      items.mode === 'pr' ? items.base : null
     )
   );
 
   if (run.kind !== 'ok') {
+    report.credential = run.kind === 'no-credential' ? 'missing' : null;
     report.problems.push(
       run.kind === 'no-credential'
         ? run.message
@@ -458,6 +504,7 @@ function review(args: string[]) {
   );
 
   if (run.status !== 0 || output.is_error) {
+    report.credential = credentialProblem(output);
     report.problems.push(
       credentialProblem(output)
         ? `credential rejected: ${output.result ?? ''}`
@@ -483,15 +530,87 @@ function review(args: string[]) {
   return finish();
 }
 
-function optionValue(args: string[], name: string) {
+function optionValue(args: string[], name: string, placeholder = 'file') {
   const index = args.indexOf(name);
   const value = index === -1 ? undefined : args[index + 1];
 
   if (!value || value.startsWith('--')) {
-    throw new UsageError(`Missing ${name} <file>`);
+    throw new UsageError(`Missing ${name} <${placeholder}>`);
   }
 
   return value;
+}
+
+// The advisory review after the bot commit. `ci` recorded each regenerated
+// doc, which moved its verified commit to the PR head, so the review base is
+// the verified commit in the manifest before the bot commit: the review then
+// sees the PR's code changes and the regen's doc edits together.
+function ciReview(args: string[]) {
+  const reportsPath = optionValue(args, '--reports');
+  const before = optionValue(args, '--before', 'sha');
+  const out = optionValue(args, '--out');
+  const commentPath = optionValue(args, '--comment');
+  const { reports } = JSON.parse(readFileSync(reportsPath, 'utf8')) as {
+    reports: RegenReport[];
+  };
+  const reviews: CiReviewReport[] = [];
+
+  for (const { id } of reports) {
+    // A crash fails this review only, the others still run
+    try {
+      const { path } = getManifest(id);
+      const since = verifiedCommitIn(
+        fileAtCommit(
+          REPO_ROOT,
+          before,
+          relative(REPO_ROOT, path).split(sep).join('/')
+        )
+      );
+
+      reviews.push(runReview(id, { full: false, since }));
+    } catch (error) {
+      console.error(`FAIL    ${id}: ${(error as Error).message}`);
+      reviews.push({
+        costUsd: null,
+        credential: null,
+        id,
+        missing: [],
+        mode: 'pr',
+        ok: false,
+        problems: [`error: ${(error as Error).message}`],
+        unsupported: []
+      });
+    }
+
+    // A credential problem skips every other review the same way
+    if (reviews.at(-1)!.credential) {
+      break;
+    }
+  }
+
+  const outcome = reviewOutcome(reviews, runUrl());
+
+  writeFileSync(
+    out,
+    `${JSON.stringify({ label: outcome.label, reviews, warnings: outcome.warnings }, null, 2)}\n`
+  );
+  writeFileSync(commentPath, outcome.comment ?? '');
+
+  for (const warning of outcome.warnings) {
+    console.error(`warning: ${warning}`);
+  }
+
+  console.log(`label: ${outcome.label}`);
+
+  return 0;
+}
+
+function runUrl() {
+  const { GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_SERVER_URL } = process.env;
+
+  return GITHUB_SERVER_URL && GITHUB_REPOSITORY && GITHUB_RUN_ID
+    ? `${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}`
+    : undefined;
 }
 
 // The whole CI run short of git: the workflow commits what this leaves in the
@@ -542,14 +661,11 @@ function ci(args: string[]) {
     }
   }
 
-  const { GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_SERVER_URL } = process.env;
-  const runUrl =
-    GITHUB_SERVER_URL && GITHUB_REPOSITORY && GITHUB_RUN_ID
-      ? `${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}`
-      : undefined;
-
   writeFileSync(out, `${JSON.stringify({ broken, ok, reports }, null, 2)}\n`);
-  writeFileSync(commentPath, renderComment({ broken, reports }, runUrl) ?? '');
+  writeFileSync(
+    commentPath,
+    renderComment({ broken, reports }, runUrl()) ?? ''
+  );
 
   for (const result of broken) {
     console.log(`FAIL  ${result.id}, sources unchanged`);
@@ -613,6 +729,7 @@ const commands: Record<string, (args: string[]) => number> = {
   changed,
   check,
   ci,
+  'ci-review': ciReview,
   diff,
   plan,
   record,
