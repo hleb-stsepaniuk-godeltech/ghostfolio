@@ -200,7 +200,7 @@ function unbackedFlowBlocks(markdown: string) {
 }
 
 // Returns why the citation is broken, or undefined when its symbol
-// resolves. Whether the symbol decides the claim is the reviewer's call.
+// resolves. Whether the symbol decides the claim is not checked here.
 function verifyCitation(resolver: CitationResolver, citation: Citation) {
   try {
     resolver.resolve(citation.file, citation.locator);

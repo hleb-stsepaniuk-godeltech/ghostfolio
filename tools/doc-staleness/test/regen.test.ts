@@ -6,11 +6,9 @@ import {
   assessRun,
   claudeArgs,
   claudeEnv,
-  parseClaudeOutput,
+  regenDocs,
   regenPlan,
-  runPasses,
-  type Pass,
-  type PassRun,
+  type ClaudeRun,
   type RegenConfig
 } from '../src/regen.ts';
 import { edit, makeManifest, makeRepo } from './fixture.ts';
@@ -248,41 +246,29 @@ describe('claudeArgs', () => {
     ]);
   });
 
-  test('the verify pass runs /verify-docs and may only edit the docs', () => {
-    const args = claudeArgs(config, makeManifest(), {}, 'verify');
-    const tools = args.slice(args.indexOf('--allowedTools') + 1);
+  test('runs /regen-docs with the model of the config', () => {
+    const args = claudeArgs(config, makeManifest(), {});
 
-    assert.deepEqual(args.slice(0, 2), ['-p', '/verify-docs feature']);
+    assert.deepEqual(args.slice(0, 2), ['-p', '/regen-docs feature']);
     assert.equal(args[args.indexOf('--model') + 1], 'some-model');
-    assert.deepEqual(tools, [
-      'Read',
-      'Grep',
-      'Edit(docs/feature/analyst.md)',
-      'Edit(docs/feature/developer.md)'
-    ]);
   });
 });
 
-describe('runPasses', () => {
+describe('regenDocs', () => {
   const docs = ['docs/a.md', 'docs/b.md'];
   const rows = (...ids: string[]) =>
     `| ID | Rule | Source |\n| --- | --- | --- |\n${ids
       .map((id) => `| ${id} | Text. | \`x\` |`)
       .join('\n')}\n`;
-  const ok = (result: string, cost: number | undefined): PassRun => ({
+  const ok = (result: string, cost: number | undefined): ClaudeRun => ({
     kind: 'ok',
     output: { is_error: false, result, total_cost_usd: cost },
     status: 0
   });
 
-  // Each pass sets the docs it is given, then returns its run
+  // The run sets the docs it is given, then returns its result
   function setup(
-    passes: Partial<
-      Record<
-        Pass,
-        { docs?: Record<string, string | undefined>; run: Error | PassRun }
-      >
-    >,
+    step: { docs?: Record<string, string | undefined>; run: ClaudeRun | Error },
     checkOk = true,
     mode: 'scratch' | 'update' = 'scratch'
   ) {
@@ -292,7 +278,7 @@ describe('runPasses', () => {
     };
     const calls: string[] = [];
 
-    const report = runPasses({
+    const report = regenDocs({
       check: () => {
         calls.push('check');
 
@@ -305,11 +291,8 @@ describe('runPasses', () => {
       docs,
       mode,
       readDocs: () => ({ ...state }),
-      run: (pass) => {
-        calls.push(pass);
-        const step = passes[pass];
-
-        assert.ok(step, `unexpected ${pass} pass`);
+      run: () => {
+        calls.push('run');
         state = { ...state, ...step.docs };
 
         if (step.run instanceof Error) {
@@ -323,49 +306,24 @@ describe('runPasses', () => {
     return { calls, report };
   }
 
-  test('writes, verifies, then checks, and adds the costs', () => {
+  test('writes, then checks', () => {
     const { calls, report } = setup({
-      verify: {
-        docs: { 'docs/a.md': rows('ACT-01', 'ACT-02', 'ACT-03') },
-        run: ok('Fixed ACT-01.', 0.5)
-      },
-      write: {
-        docs: { 'docs/a.md': rows('ACT-01', 'ACT-02'), 'docs/b.md': 'new b' },
-        run: ok('## Analyst doc\nWrote it.', 1.25)
-      }
+      docs: { 'docs/a.md': rows('ACT-01', 'ACT-02'), 'docs/b.md': 'new b' },
+      run: ok('## Analyst doc\nWrote it.', 1.25)
     });
 
-    assert.deepEqual(calls, ['clear', 'write', 'verify', 'check']);
+    assert.deepEqual(calls, ['clear', 'run', 'check']);
     assert.equal(report.ok, true);
-    assert.equal(report.costUsd, 1.75);
+    assert.equal(report.costUsd, 1.25);
     assert.deepEqual(report.problems, []);
-    assert.equal(
-      report.summary,
-      '## Analyst doc\nWrote it.\n\n## Verify\nFixed ACT-01.'
-    );
+    assert.equal(report.summary, '## Analyst doc\nWrote it.');
   });
 
-  test('a verify pass that changes nothing passes', () => {
-    const { calls, report } = setup({
-      verify: { run: ok('Nothing to fix.', 0.5) },
-      write: {
-        docs: { 'docs/a.md': rows('ACT-01', 'ACT-02'), 'docs/b.md': 'new b' },
-        run: ok('Wrote it.', 1)
-      }
-    });
-
-    assert.deepEqual(calls, ['clear', 'write', 'verify', 'check']);
-    assert.equal(report.ok, true);
-  });
-
-  test('reports the check problems after the verify pass', () => {
+  test('reports the check problems', () => {
     const { report } = setup(
       {
-        verify: { run: ok('Done.', 0.5) },
-        write: {
-          docs: { 'docs/a.md': 'new a', 'docs/b.md': 'new b' },
-          run: ok('Wrote.', 1)
-        }
+        docs: { 'docs/a.md': 'new a', 'docs/b.md': 'new b' },
+        run: ok('W.', 1)
       },
       false
     );
@@ -374,156 +332,111 @@ describe('runPasses', () => {
     assert.deepEqual(report.problems, ['line 3: broken']);
   });
 
-  test('a failed write pass skips the verify pass and the check', () => {
+  test('a failed run skips the check', () => {
     const { calls, report } = setup({
-      write: { docs: { 'docs/b.md': 'new b' }, run: ok('Wrote b.', 1) }
+      docs: { 'docs/b.md': 'new b' },
+      run: ok('Wrote b.', 1)
     });
 
-    assert.deepEqual(calls, ['clear', 'write']);
+    assert.deepEqual(calls, ['clear', 'run']);
     assert.equal(report.ok, false);
     assert.equal(report.costUsd, 1);
     assert.deepEqual(report.problems, ['docs/a.md was not written']);
   });
 
-  test('a verify pass that drops a row fails before the check', () => {
-    const { calls, report } = setup({
-      verify: {
-        docs: { 'docs/a.md': rows('ACT-01') },
-        run: ok('Merged rows.', 0.5)
-      },
-      write: {
-        docs: { 'docs/a.md': rows('ACT-01', 'ACT-02'), 'docs/b.md': 'new b' },
-        run: ok('Wrote.', 1)
-      }
-    });
-
-    assert.deepEqual(calls, ['clear', 'write', 'verify']);
-    assert.equal(report.ok, false);
-    assert.equal(report.costUsd, 1.5);
-    assert.deepEqual(report.problems, [
-      'verify pass: docs/a.md lost row IDs: ACT-02'
-    ]);
-  });
-
-  test('a verify pass that errors fails', () => {
+  test('a run that errors fails', () => {
     const { report } = setup({
-      verify: {
-        run: {
-          kind: 'ok',
-          output: { is_error: true, result: 'boom', total_cost_usd: 0.1 },
-          status: 1
-        }
-      },
-      write: {
-        docs: { 'docs/a.md': 'new a', 'docs/b.md': 'new b' },
-        run: ok('Wrote.', 1)
+      docs: { 'docs/a.md': 'new a', 'docs/b.md': 'new b' },
+      run: {
+        kind: 'ok',
+        output: { is_error: true, result: 'boom', total_cost_usd: 0.1 },
+        status: 1
       }
     });
 
     assert.equal(report.ok, false);
-    assert.deepEqual(report.problems, [
-      'verify pass: claude reported an error (exit 1)'
-    ]);
+    assert.deepEqual(report.problems, ['claude reported an error (exit 1)']);
   });
 
-  test('the cost is unknown when a pass that ran reported none', () => {
+  test('the cost is unknown when the run reported none', () => {
     const { report } = setup({
-      verify: { run: ok('Done.', undefined) },
-      write: {
-        docs: { 'docs/a.md': 'new a', 'docs/b.md': 'new b' },
-        run: ok('Wrote.', 1)
-      }
+      docs: { 'docs/a.md': 'new a', 'docs/b.md': 'new b' },
+      run: ok('Wrote.', undefined)
     });
 
     assert.equal(report.costUsd, null);
   });
 
-  test('a rejected credential stops before the verify pass', () => {
+  test('a rejected credential fails before the check', () => {
     const { calls, report } = setup({
-      write: {
-        run: {
-          kind: 'ok',
-          output: {
-            api_error_status: 401,
-            is_error: true,
-            result: 'Invalid API key'
-          },
-          status: 1
-        }
+      run: {
+        kind: 'ok',
+        output: { api_error_status: 401, is_error: true, result: 'Bad key' },
+        status: 1
       }
     });
 
-    assert.deepEqual(calls, ['clear', 'write']);
+    assert.deepEqual(calls, ['clear', 'run']);
     assert.equal(report.credential, 'rejected');
-    assert.deepEqual(report.problems, ['credential rejected: Invalid API key']);
+    assert.deepEqual(report.problems, ['credential rejected: Bad key']);
   });
 
-  test('a missing credential stops before any run', () => {
+  test('a missing credential fails', () => {
     const { calls, report } = setup({
-      write: { run: { kind: 'no-credential', message: 'No credential.' } }
+      run: { kind: 'no-credential', message: 'No credential.' }
     });
 
-    assert.deepEqual(calls, ['clear', 'write']);
+    assert.deepEqual(calls, ['clear', 'run']);
     assert.equal(report.credential, 'missing');
     assert.deepEqual(report.problems, ['No credential.']);
   });
 
-  test('a verify pass without a JSON result fails', () => {
-    const { report } = setup({
-      verify: { run: { kind: 'no-json', stdout: 'oops' } },
-      write: {
-        docs: { 'docs/a.md': 'new a', 'docs/b.md': 'new b' },
-        run: ok('Wrote.', 1)
-      }
-    });
+  test('a run without a JSON result fails', () => {
+    const { report } = setup({ run: { kind: 'no-json', stdout: 'oops' } });
 
     assert.equal(report.ok, false);
-    assert.deepEqual(report.problems, [
-      'verify pass: claude printed no JSON result:\noops'
-    ]);
+    assert.deepEqual(report.problems, ['claude printed no JSON result:\noops']);
   });
 
-  test('scratch mode deletes the docs before the write pass', () => {
+  test('scratch mode deletes the docs before the run', () => {
     const { report } = setup({
-      write: {
-        docs: { 'docs/a.md': rows('ACT-01') },
-        run: ok('Kept the old text.', 1)
-      }
+      docs: { 'docs/a.md': rows('ACT-01') },
+      run: ok('Kept the old text.', 1)
     });
 
     assert.deepEqual(report.problems, ['docs/b.md was not written']);
   });
 
-  test('update mode keeps the docs for the write pass', () => {
+  test('update mode keeps the docs for the run', () => {
     const { calls, report } = setup(
-      {
-        verify: { run: ok('Done.', 0.5) },
-        write: { docs: { 'docs/b.md': 'new b' }, run: ok('Edited b.', 1) }
-      },
+      { docs: { 'docs/b.md': 'new b' }, run: ok('Edited b.', 1) },
       true,
       'update'
     );
 
-    assert.deepEqual(calls, ['write', 'verify', 'check']);
+    assert.deepEqual(calls, ['run', 'check']);
     assert.equal(report.ok, true);
   });
 
-  test('a verify pass that crashes keeps the write summary', () => {
+  test('update mode fails a run that drops a row ID', () => {
+    const { report } = setup(
+      { docs: { 'docs/a.md': rows() }, run: ok('Merged rows.', 1) },
+      true,
+      'update'
+    );
+
+    assert.deepEqual(report.problems, ['docs/a.md lost row IDs: ACT-01']);
+  });
+
+  test('a run that crashes fails with an unknown cost', () => {
     const { calls, report } = setup({
-      verify: { run: new Error('spawnSync claude ETIMEDOUT') },
-      write: {
-        docs: { 'docs/a.md': 'new a', 'docs/b.md': 'new b' },
-        run: ok('Wrote.', 1)
-      }
+      run: new Error('spawnSync claude ETIMEDOUT')
     });
 
-    assert.deepEqual(calls, ['clear', 'write', 'verify']);
+    assert.deepEqual(calls, ['clear', 'run']);
     assert.equal(report.ok, false);
-    assert.equal(report.summary, 'Wrote.');
     assert.equal(report.costUsd, null);
-    assert.deepEqual(report.problems, [
-      'verify pass: spawnSync claude ETIMEDOUT'
-    ]);
+    assert.deepEqual(report.problems, ['spawnSync claude ETIMEDOUT']);
   });
 });
 
@@ -736,54 +649,5 @@ describe('assessRun', () => {
         { problems: ['docs/b.md was deleted'], warnings: [] }
       );
     });
-  });
-});
-
-describe('parseClaudeOutput', () => {
-  const turn = (input: number, cacheRead: number, cacheWrite: number) =>
-    JSON.stringify({
-      message: {
-        usage: {
-          cache_creation_input_tokens: cacheWrite,
-          cache_read_input_tokens: cacheRead,
-          input_tokens: input,
-          output_tokens: 10
-        }
-      },
-      type: 'assistant'
-    });
-  const result = JSON.stringify({
-    num_turns: 2,
-    result: 'done',
-    total_cost_usd: 1.5,
-    type: 'result'
-  });
-
-  test('reads a single JSON result', () => {
-    assert.deepEqual(parseClaudeOutput(result), {
-      output: JSON.parse(result),
-      peakContextTokens: null
-    });
-  });
-
-  test('reads the result line of a stream and the largest turn', () => {
-    const stdout = [
-      JSON.stringify({ subtype: 'init', type: 'system' }),
-      turn(5, 1000, 200),
-      turn(3, 40000, 900),
-      turn(2, 30000, 0),
-      result,
-      ''
-    ].join('\n');
-
-    assert.deepEqual(parseClaudeOutput(stdout), {
-      output: JSON.parse(result),
-      peakContextTokens: 40903
-    });
-  });
-
-  test('is undefined when no result was printed', () => {
-    assert.equal(parseClaudeOutput('not json'), undefined);
-    assert.equal(parseClaudeOutput(turn(1, 2, 3)), undefined);
   });
 });

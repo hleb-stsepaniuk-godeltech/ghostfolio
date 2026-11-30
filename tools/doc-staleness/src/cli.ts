@@ -1,52 +1,26 @@
 import { spawnSync } from 'node:child_process';
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync
-} from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative, sep } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { checkManifest, recordState, type CheckResult } from './check.ts';
 import {
-  credentialProblem,
   formatProblem,
   renderComment,
-  reviewOutcome,
   triage,
-  type CiReviewReport,
   type RegenReport
 } from './ci.ts';
-import {
-  changedFiles,
-  changesSince,
-  fileAtCommit,
-  headCommit,
-  sourceDiff,
-  zeroContextDiff
-} from './git.ts';
+import { changedFiles, changesSince, headCommit, sourceDiff } from './git.ts';
 import { findManifests, saveManifest } from './manifest.ts';
 import {
   claudeArgs,
   claudeEnv,
   loadRegenConfig,
-  parseClaudeOutput,
+  regenDocs,
   regenPlan,
-  runPasses,
-  type PermissionDenial
+  type ClaudeRun
 } from './regen.ts';
 import { createFsRepo, REPO_ROOT } from './repo.ts';
-import {
-  assessReview,
-  loadReviewConfig,
-  reviewArgs,
-  reviewItems,
-  verifiedCommitIn,
-  type ReviewOutput,
-  type UnsupportedClaim
-} from './review.ts';
 import { buildSite } from './site.ts';
 import { computeSourceSet, describeSourceSet } from './source-set.ts';
 
@@ -58,30 +32,15 @@ const USAGE = `Usage: node tools/doc-staleness/src/cli.ts <command>
   record <id>                     store the current state in the manifest
   changed <id> [--since <sha>]    source files changed since the verified commit
   sources <id>                    the source set with the hash mode of each entry
-  plan <id>                       what regen must do, as JSON
+  plan [id]                       what regen must do, as JSON. Without an id,
+                                  a list with the plan of every doc
   diff <id>                       the source-set diff an update run reads
-  regen <id>                      run /regen-docs, then /verify-docs, headless,
-                                  then check the docs
-  review-items <id> [--full] [--since <sha>]
-                                  what the reviewer must check, as JSON
-  review <id> [--full] [--since <sha>] [--out <file>]
-                                  run /review-docs headless, exit 1 when a
-                                  claim is unsupported or a required item
-                                  was not checked. Without --full it checks
-                                  what changed since the verified commit, or
-                                  since <sha>
+  regen <id>                      run /regen-docs headless, then check the docs
   ci --out <file> --comment <file>
                                   check every doc, regen the stale ones and
                                   record them when all pass, exit 1 otherwise.
                                   Writes the reports as JSON and the PR comment
                                   as markdown, empty when every doc was fresh
-  ci-review --reports <file> --before <sha> --out <file> --comment <file>
-                                  review each doc the ci reports regenerated,
-                                  since its verified commit at <sha>. Writes
-                                  the label decision and warnings as JSON and
-                                  the PR comment as markdown, empty when
-                                  nothing was flagged. Exits 0 unless it
-                                  crashed: the review is advice
   site --out <dir> --repo <owner/name> [--commit <sha>]
                                   render every manifest's docs to a static
                                   site, citations linked to GitHub at the
@@ -89,8 +48,8 @@ const USAGE = `Usage: node tools/doc-staleness/src/cli.ts <command>
 
 class UsageError extends Error {}
 
-// A scratch write pass takes about 10 minutes. A hung run must not block CI
-// forever. The limit is per run, and a regen is two runs.
+// A scratch regen takes about 10 minutes. A hung run must not block CI
+// forever.
 const CLAUDE_TIMEOUT_MS = 45 * 60 * 1000;
 
 function getManifest(id: string | undefined) {
@@ -132,6 +91,8 @@ function check(args: string[]) {
 
   if (json) {
     console.log(JSON.stringify({ ok, results }, null, 2));
+  } else if (results.length === 0) {
+    console.log('no docs');
   } else {
     for (const result of results) {
       console.log(
@@ -159,7 +120,12 @@ function getPlan(id: string | undefined) {
 }
 
 function plan([id]: string[]) {
-  console.log(JSON.stringify(getPlan(id), null, 2));
+  const plans =
+    id === undefined
+      ? findManifests(REPO_ROOT).map(({ manifest }) => getPlan(manifest.id))
+      : getPlan(id);
+
+  console.log(JSON.stringify(plans, null, 2));
 
   return 0;
 }
@@ -209,36 +175,8 @@ function regen([id]: string[]) {
   return report.ok ? 0 : 1;
 }
 
-interface ClaudeOutput {
-  api_error_status?: number;
-  api_error_type?: string;
-  is_error?: boolean;
-  permission_denials?: PermissionDenial[];
-  result?: string;
-  duration_ms?: number;
-  // Per model: tokens summed over turns, and the context window
-  modelUsage?: Record<string, unknown>;
-  num_turns?: number;
-  // Set when the run was given --json-schema
-  structured_output?: unknown;
-  total_cost_usd?: number;
-  // Summed over turns
-  usage?: Record<string, unknown>;
-}
-
-type HeadlessRun =
-  | { kind: 'no-credential'; message: string }
-  | { kind: 'no-json'; stdout: string }
-  | {
-      kind: 'ok';
-      output: ClaudeOutput;
-      // null for --output-format json, which has no per-turn usage
-      peakContextTokens: number | null;
-      status: number | null;
-    };
-
 // One headless claude run in a fresh config dir, the same locally and in CI
-function runHeadless(args: string[]): HeadlessRun {
+function runHeadless(args: string[]): ClaudeRun {
   let env: ReturnType<typeof claudeEnv>;
   const configDir = mkdtempSync(join(tmpdir(), 'doc-claude-'));
 
@@ -269,21 +207,16 @@ function runHeadless(args: string[]): HeadlessRun {
     throw run.error;
   }
 
-  const parsed = parseClaudeOutput(run.stdout);
-
-  return parsed
-    ? {
-        kind: 'ok',
-        output: parsed.output as ClaudeOutput,
-        peakContextTokens: parsed.peakContextTokens,
-        status: run.status
-      }
-    : { kind: 'no-json', stdout: run.stdout };
+  try {
+    return { kind: 'ok', output: JSON.parse(run.stdout), status: run.status };
+  } catch {
+    return { kind: 'no-json', stdout: run.stdout };
+  }
 }
 
-// Runs the write pass and the verify pass for a doc that is not fresh, then
-// checks the docs, and reports what happened. The docs are left as the runs
-// wrote them, also when one failed.
+// Runs /regen-docs for a doc that is not fresh, then checks the docs, and
+// reports what happened. The docs are left as the run wrote them, also when
+// it failed.
 function runRegen(id: string): RegenReport {
   const { manifest } = getManifest(id);
   const { changed, mode, reason } = getPlan(id);
@@ -316,7 +249,7 @@ function runRegen(id: string): RegenReport {
     };
   }
 
-  const result = runPasses({
+  const result = regenDocs({
     check: () => {
       const checked = checkManifest(createFsRepo(REPO_ROOT), manifest, {
         docsOnly: true
@@ -344,10 +277,8 @@ function runRegen(id: string): RegenReport {
         docs.map((path) => [path, repo.readFile(path)])
       );
     },
-    run: (pass) => {
-      console.log(`${pass} pass`);
-
-      const run = runHeadless(claudeArgs(config, manifest, process.env, pass));
+    run: () => {
+      const run = runHeadless(claudeArgs(config, manifest, process.env));
 
       if (run.kind === 'ok') {
         console.log(run.output.result ?? '');
@@ -373,178 +304,6 @@ function runRegen(id: string): RegenReport {
   };
 }
 
-interface ReviewOptions {
-  // undefined: since the verified commit. null: no base, a full review.
-  since?: string | null;
-  full: boolean;
-}
-
-function parseReviewArgs(args: string[]) {
-  const [id] = args.filter(
-    (arg, i) =>
-      !arg.startsWith('--') && !['--out', '--since'].includes(args[i - 1])
-  );
-  const options: ReviewOptions = {
-    full: args.includes('--full'),
-    ...(args.includes('--since')
-      ? { since: optionValue(args, '--since', 'sha') }
-      : {})
-  };
-
-  return { id, options };
-}
-
-function getReviewItems(
-  id: string | undefined,
-  { full, since }: ReviewOptions
-) {
-  const { manifest } = getManifest(id);
-
-  return reviewItems(
-    createFsRepo(REPO_ROOT),
-    manifest,
-    full,
-    {
-      changesSince: (base) => changesSince(REPO_ROOT, base),
-      docDiff: (base, path) => zeroContextDiff(REPO_ROOT, base, path),
-      fileAtCommit: (base, path) => fileAtCommit(REPO_ROOT, base, path)
-    },
-    since
-  );
-}
-
-// What the reviewer must check. The review command runs this itself, the
-// script runs it again to judge the result, so both see the same list.
-function reviewItemsCommand(args: string[]) {
-  const { id, options } = parseReviewArgs(args);
-
-  console.log(JSON.stringify(getReviewItems(id, options), null, 2));
-
-  return 0;
-}
-
-function review(args: string[]) {
-  const { id, options } = parseReviewArgs(args);
-  const out = args.includes('--out') ? optionValue(args, '--out') : undefined;
-  const report = runReview(id, options);
-
-  if (out) {
-    writeFileSync(out, `${JSON.stringify(report, null, 2)}\n`);
-  }
-
-  return report.ok ? 0 : 1;
-}
-
-// An independent run that sees only the docs and the code: no regen
-// reasoning, no change summary. The script, not the model, decides the
-// verdict.
-function runReview(id: string | undefined, options: ReviewOptions) {
-  const items = getReviewItems(id, options);
-  const report = {
-    base: items.base,
-    costUsd: null as number | null,
-    credential: null as 'missing' | 'rejected' | null,
-    // Tokens and turns of the run, to size the review chunks
-    run: null as null | {
-      durationMs: number | null;
-      modelUsage: Record<string, unknown> | null;
-      numTurns: number | null;
-      peakContextTokens: number | null;
-      usage: Record<string, unknown> | null;
-    },
-    id: items.id,
-    missing: [] as string[],
-    mode: items.mode,
-    notes: [] as string[],
-    ok: false,
-    problems: [] as string[],
-    required: items.required.length,
-    total: items.total,
-    unsupported: [] as UnsupportedClaim[]
-  };
-  const finish = () => {
-    for (const problem of report.problems) {
-      console.log(`  ${problem}`);
-    }
-
-    console.log(`${report.ok ? 'clean' : 'FAIL '} ${items.id}`);
-
-    return report;
-  };
-
-  console.log(
-    `review ${items.id} (${items.mode}): ${items.required.length} of ${items.total} item(s)`
-  );
-
-  if (items.required.length === 0) {
-    report.ok = true;
-
-    return finish();
-  }
-
-  const run = runHeadless(
-    reviewArgs(
-      loadReviewConfig(REPO_ROOT),
-      items.id,
-      items.mode === 'full',
-      process.env,
-      items.mode === 'pr' ? items.base : null
-    )
-  );
-
-  if (run.kind !== 'ok') {
-    report.credential = run.kind === 'no-credential' ? 'missing' : null;
-    report.problems.push(
-      run.kind === 'no-credential'
-        ? run.message
-        : `claude printed no JSON result:\n${run.stdout}`
-    );
-
-    return finish();
-  }
-
-  const { output } = run;
-
-  report.costUsd = output.total_cost_usd ?? null;
-  console.log(`cost: ${report.costUsd ?? 'unknown'} USD`);
-  report.run = {
-    durationMs: output.duration_ms ?? null,
-    modelUsage: output.modelUsage ?? null,
-    numTurns: output.num_turns ?? null,
-    peakContextTokens: run.peakContextTokens,
-    usage: output.usage ?? null
-  };
-  console.log(
-    `peak context: ${run.peakContextTokens ?? 'unknown'} tokens, ${output.num_turns ?? '?'} turns`
-  );
-
-  if (run.status !== 0 || output.is_error) {
-    report.credential = credentialProblem(output);
-    report.problems.push(
-      credentialProblem(output)
-        ? `credential rejected: ${output.result ?? ''}`
-        : `claude reported an error (exit ${run.status}): ${output.result ?? ''}`
-    );
-
-    return finish();
-  }
-
-  const result = assessReview(items.required, output.structured_output);
-  const structured = output.structured_output as Partial<ReviewOutput>;
-
-  report.missing = result.missing;
-  report.notes = Array.isArray(structured?.notes) ? structured.notes : [];
-  report.ok = result.ok;
-  report.problems = result.problems;
-  report.unsupported = result.unsupported;
-
-  for (const note of report.notes) {
-    console.log(`  note: ${note}`);
-  }
-
-  return finish();
-}
-
 function optionValue(args: string[], name: string, placeholder = 'file') {
   const index = args.indexOf(name);
   const value = index === -1 ? undefined : args[index + 1];
@@ -554,70 +313,6 @@ function optionValue(args: string[], name: string, placeholder = 'file') {
   }
 
   return value;
-}
-
-// The advisory review after the bot commit. `ci` recorded each regenerated
-// doc, which moved its verified commit to the PR head, so the review base is
-// the verified commit in the manifest before the bot commit: the review then
-// sees the PR's code changes and the regen's doc edits together.
-function ciReview(args: string[]) {
-  const reportsPath = optionValue(args, '--reports');
-  const before = optionValue(args, '--before', 'sha');
-  const out = optionValue(args, '--out');
-  const commentPath = optionValue(args, '--comment');
-  const { reports } = JSON.parse(readFileSync(reportsPath, 'utf8')) as {
-    reports: RegenReport[];
-  };
-  const reviews: CiReviewReport[] = [];
-
-  for (const { id } of reports) {
-    // A crash fails this review only, the others still run
-    try {
-      const { path } = getManifest(id);
-      const since = verifiedCommitIn(
-        fileAtCommit(
-          REPO_ROOT,
-          before,
-          relative(REPO_ROOT, path).split(sep).join('/')
-        )
-      );
-
-      reviews.push(runReview(id, { full: false, since }));
-    } catch (error) {
-      console.error(`FAIL    ${id}: ${(error as Error).message}`);
-      reviews.push({
-        costUsd: null,
-        credential: null,
-        id,
-        missing: [],
-        mode: 'pr',
-        ok: false,
-        problems: [`error: ${(error as Error).message}`],
-        unsupported: []
-      });
-    }
-
-    // A credential problem skips every other review the same way
-    if (reviews.at(-1)!.credential) {
-      break;
-    }
-  }
-
-  const outcome = reviewOutcome(reviews, runUrl());
-
-  writeFileSync(
-    out,
-    `${JSON.stringify({ label: outcome.label, reviews, warnings: outcome.warnings }, null, 2)}\n`
-  );
-  writeFileSync(commentPath, outcome.comment ?? '');
-
-  for (const warning of outcome.warnings) {
-    console.error(`warning: ${warning}`);
-  }
-
-  console.log(`label: ${outcome.label}`);
-
-  return 0;
 }
 
 function runUrl() {
@@ -773,13 +468,10 @@ const commands: Record<string, (args: string[]) => number> = {
   changed,
   check,
   ci,
-  'ci-review': ciReview,
   diff,
   plan,
   record,
   regen,
-  review,
-  'review-items': reviewItemsCommand,
   site,
   sources
 };

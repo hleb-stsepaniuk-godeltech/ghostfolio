@@ -24,7 +24,6 @@ import { declaresName, findClassMembers, TsResolver } from './ts-resolver.ts';
 
 // The code a citation points at. One entry per match of the locator, each a
 // list of pieces: a template element, then its ancestors and its label.
-// Review compares them across commits to tell whether a citation changed.
 export type SymbolSpans = string[][];
 
 // One resolver per file type, on the same parsers the hasher uses

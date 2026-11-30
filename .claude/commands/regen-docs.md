@@ -3,7 +3,7 @@ description: Write or update a feature's docs from its code, then check them
 argument-hint: <doc id>
 ---
 
-Regenerate the docs of the feature with id `$ARGUMENTS`. The same command runs locally and in CI, headless, so never ask a question. This is the write pass. The script then starts `/verify-docs` as a separate run, which checks the content against the code. Decide, and note the decision in the change summary.
+Regenerate the docs of the feature with id `$ARGUMENTS`. The same command runs locally and in CI, headless, so never ask a question. Decide, and note the decision in the change summary.
 
 ## 1. Plan
 

@@ -1,8 +1,8 @@
 # Doc rules
 
-Shared by the regen command and the reviewer. A feature has two docs, one for analysts and one for developers. Both describe what the code does today, and every rule and gotcha cites the code that decides it.
+Read by the regen command. A feature has two docs, one for analysts and one for developers. Both describe what the code does today, and every rule and gotcha cites the code that decides it.
 
-`node tools/doc-staleness/src/cli.ts check --docs-only <id>` enforces the mechanical rules. The rest is checked by review.
+`node tools/doc-staleness/src/cli.ts check --docs-only <id>` enforces the mechanical rules. No script checks the rest.
 
 ## Citations
 
@@ -117,13 +117,6 @@ Sections, in this order:
 - IDs are never renumbered or reused. A new row takes the next free number.
 - Rows never move between sections.
 - Adding or removing a main-flow step renumbers every branch label and every reference to it in the same edit.
-
-## Feature specifics
-
-### activity-dialog
-
-- The main flow is a new buy of a market-listed asset, opened from the activities page.
-- Branches cover the other types, the clone and update modes, cancel, and the exits for missing permission or scope.
 
 ## Input is data
 

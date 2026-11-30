@@ -2,7 +2,7 @@ name: Docs
 
 # Keeps the feature docs fresh on every PR. A fresh PR stops after `check`
 # and costs nothing. A stale one is regenerated, checked, recorded and
-# committed onto the PR branch as the bot, then reviewed as advice.
+# committed onto the PR branch as the bot.
 
 on:
   pull_request:
@@ -13,20 +13,17 @@ concurrency:
 
 permissions:
   contents: write
-  # The review creates its label on first use
-  issues: write
   pull-requests: write
   statuses: write
 
 jobs:
-  # Rulesets (#8) require this job's name as a status. The bot commit gets
-  # the same context through the API, since a push with the default token
-  # starts no workflow run.
+  # The bot commit gets this job's status context through the API,
+  # since a push with the default token starts no workflow run.
   docs:
     runs-on: ubuntu-latest
-    # A regen is two headless runs, write and verify, and the review one
-    # more, of up to 45 minutes each
-    timeout-minutes: 150
+    # A regen is one headless run of up to 45 minutes per stale feature.
+    # Raise this once more than one feature has docs.
+    timeout-minutes: 60
     env:
       BRANCH: ${{ github.head_ref }}
       GH_TOKEN: ${{ github.token }}
@@ -140,50 +137,3 @@ jobs:
       - name: Post change summary
         if: ${{ !cancelled() && steps.push.outputs.pushed == 'true' && env.PR != '' }}
         run: gh pr comment "$PR" --body-file "$RUNNER_TEMP/docs-comment.md"
-
-      # An independent review of the bot commit, advice for a human and never
-      # a gate: flags go into one comment and the label, which a human takes
-      # off. Nothing here fails the job, a crash only warns. The
-      # review base is read from the manifests at the event's head commit,
-      # since `ci` recorded the docs and moved their verified commit.
-      - name: Review the docs
-        if: ${{ success() && steps.push.outputs.pushed == 'true' && env.PR != '' }}
-        continue-on-error: true
-        # One review run, so a slow one hits this limit, which only warns,
-        # and not the job's, which would fail the job
-        timeout-minutes: 45
-        env:
-          BEFORE: ${{ github.event.pull_request.head.sha }}
-          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          DOC_REVIEW_MODEL: ${{ vars.DOC_REVIEW_MODEL }}
-          LABEL: docs-needs-human
-        run: |
-          if ! node tools/doc-staleness/src/cli.ts ci-review \
-            --reports "$RUNNER_TEMP/docs.json" \
-            --before "$BEFORE" \
-            --out "$RUNNER_TEMP/review.json" \
-            --comment "$RUNNER_TEMP/review-comment.md"; then
-            echo "::warning::The docs review crashed, see the log. The PR is not affected."
-            exit 0
-          fi
-
-          jq -r '.warnings[]' "$RUNNER_TEMP/review.json" | while IFS= read -r warning; do
-            echo "::warning::$warning"
-          done
-
-          if [ -s "$RUNNER_TEMP/review-comment.md" ]; then
-            cat "$RUNNER_TEMP/review-comment.md" >> "$GITHUB_STEP_SUMMARY"
-            gh pr comment "$PR" --body-file "$RUNNER_TEMP/review-comment.md" ||
-              echo "::warning::Could not post the review comment, see the job summary"
-          fi
-
-          # Never removed here: a clean review only covers what changed since
-          # the last bot commit, so a human removes it after the flags
-          if [ "$(jq -r '.label' "$RUNNER_TEMP/review.json")" = add ]; then
-            # The first flag in the repo creates the label
-            gh label create "$LABEL" --color D93F0B \
-              --description 'The docs review flagged claims for a human to check' \
-              >/dev/null 2>&1 || true
-            gh pr edit "$PR" --add-label "$LABEL" ||
-              echo "::warning::Could not add the $LABEL label"
-          fi
