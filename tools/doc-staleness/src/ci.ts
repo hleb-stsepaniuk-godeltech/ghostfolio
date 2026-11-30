@@ -1,5 +1,4 @@
 import type { CheckResult, Problem } from './check.ts';
-import type { UnsupportedClaim } from './review.ts';
 
 // What one regen in CI produced, written by `cli.ts ci` and turned into the
 // PR comment
@@ -148,85 +147,4 @@ ${reports.length > 0 ? costLine(reports) : ''}${footer}`.trimEnd();
 ${sections.join('\n\n')}
 
 ${costLine(reports)}${footer}`;
-}
-
-// What one advisory review in CI produced, written by `cli.ts ci-review`
-export interface CiReviewReport {
-  costUsd: number | null;
-  credential: 'missing' | 'rejected' | null;
-  id: string;
-  // Required items the reviewer did not check
-  missing: string[];
-  mode: 'full' | 'pr';
-  ok: boolean;
-  problems: string[];
-  unsupported: UnsupportedClaim[];
-}
-
-export interface ReviewOutcome {
-  // null when nothing was flagged
-  comment: string | null;
-  // Never remove: a PR-mode review sees only what changed since the last
-  // bot commit, so a clean one does not clear an earlier flag. A human
-  // removes the label once the flags are dealt with.
-  label: 'add' | 'keep';
-  warnings: string[];
-}
-
-export const NEEDS_HUMAN_LABEL = 'docs-needs-human';
-
-const flagged = ({ missing, unsupported }: CiReviewReport) =>
-  unsupported.length > 0 || missing.length > 0;
-
-// The review is advice for a human and never fails the run. A doc with flags
-// or unchecked items gets the label. A skipped or crashed review is no
-// verdict, so it only warns. Nothing here removes the label.
-export function reviewOutcome(
-  reports: CiReviewReport[],
-  runUrl?: string
-): ReviewOutcome {
-  const warnings = reports.flatMap((report) => {
-    if (report.credential) {
-      return [`review of ${report.id} skipped, credential ${report.credential}`];
-    }
-
-    return report.ok || flagged(report)
-      ? []
-      : [
-          // One annotation line each: a no-JSON problem carries the whole
-          // run output, which the log already has
-          `review of ${report.id} did not finish: ${report.problems
-            .map((problem) => problem.split('\n')[0])
-            .join('; ')}`
-        ];
-  });
-  const withFlags = reports.filter(flagged);
-  const label = withFlags.length > 0 ? 'add' : 'keep';
-
-  if (withFlags.length === 0) {
-    return { comment: null, label, warnings };
-  }
-
-  const footer = runUrl ? `\n\n[Workflow run](${runUrl})` : '';
-  const sections = withFlags.map(
-    ({ id, missing, mode, unsupported }) =>
-      `### \`${id}\`, ${mode} review\n\n${bullets([
-        ...unsupported.map(
-          ({ claim, item, reason }) => `\`${item}\`: ${claim}. ${reason}`
-        ),
-        ...missing.map((item) => `not checked: \`${item}\``)
-      ])}`
-  );
-
-  return {
-    comment: `## Docs review: needs a human
-
-An independent review of the regenerated docs flagged the claims below. It is advice and never blocks the PR: one review misses some real errors and flags some non-errors. Check each against the code, fix the doc or dismiss the flag.
-
-${sections.join('\n\n')}
-
-${costLine(reports)}${footer}`,
-    label,
-    warnings
-  };
 }

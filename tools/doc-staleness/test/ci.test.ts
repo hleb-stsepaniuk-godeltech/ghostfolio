@@ -5,9 +5,7 @@ import type { CheckResult } from '../src/check.ts';
 import {
   credentialProblem,
   renderComment,
-  reviewOutcome,
   triage,
-  type CiReviewReport,
   type RegenReport
 } from '../src/ci.ts';
 
@@ -23,7 +21,7 @@ const result = (id: string, kinds: string[]): CheckResult => ({
 const report = (overrides: Partial<RegenReport> = {}): RegenReport => ({
   costUsd: 0.42,
   credential: null,
-  id: 'activity-dialog',
+  id: 'feature',
   mode: 'update',
   ok: true,
   problems: [],
@@ -97,7 +95,7 @@ describe('renderComment', () => {
   test('posts the change summary and the cost', () => {
     const comment = renderComment({ broken: [], reports: [report()] })!;
 
-    assert.match(comment, /activity-dialog/);
+    assert.match(comment, /feature/);
     assert.match(comment, /update/);
     assert.match(comment, /ACT-03: new rule/);
     assert.match(comment, /\$0\.42/);
@@ -149,7 +147,7 @@ describe('renderComment', () => {
       ]
     })!;
 
-    assert.match(comment, /`activity-dialog`, run crashed/);
+    assert.match(comment, /`feature`, run crashed/);
     assert.doesNotMatch(comment, /null/);
     assert.match(comment, /ETIMEDOUT/);
   });
@@ -181,8 +179,8 @@ describe('renderComment', () => {
     })!;
 
     assert.match(comment, /fork/i);
-    assert.match(comment, /cli\.ts regen activity-dialog/);
-    assert.match(comment, /cli\.ts record activity-dialog/);
+    assert.match(comment, /cli\.ts regen feature/);
+    assert.match(comment, /cli\.ts record feature/);
   });
 
   test('a rejected credential is called a setup problem', () => {
@@ -205,135 +203,5 @@ describe('renderComment', () => {
     )!;
 
     assert.match(comment, /actions\/runs\/1/);
-  });
-});
-
-describe('reviewOutcome', () => {
-  const RUN = 'https://github.com/o/r/actions/runs/1';
-  const claim = {
-    claim: 'Quantity is preset',
-    code: 'app/dialog.html quantity',
-    item: 'docs/activity-dialog/analyst.md:12',
-    kind: 'wrong-verb' as const,
-    reason: 'the field is hidden, so the value is forced'
-  };
-  const review = (overrides: Partial<CiReviewReport> = {}): CiReviewReport => ({
-    costUsd: 0.9,
-    credential: null,
-    id: 'activity-dialog',
-    missing: [],
-    mode: 'pr',
-    ok: true,
-    problems: [],
-    unsupported: [],
-    ...overrides
-  });
-
-  // A PR-mode review only sees what changed since the last bot commit, so
-  // clean does not mean an earlier flag was resolved: a human removes it
-  test('a clean review keeps the label and posts nothing', () => {
-    assert.deepEqual(reviewOutcome([review()], RUN), {
-      comment: null,
-      label: 'keep',
-      warnings: []
-    });
-  });
-
-  test('a flag adds the label and one line per flag: item, claim, reason', () => {
-    const outcome = reviewOutcome(
-      [review({ ok: false, unsupported: [claim, { ...claim, item: 'x:3' }] })],
-      RUN
-    );
-
-    assert.equal(outcome.label, 'add');
-    assert.deepEqual(outcome.warnings, []);
-    assert.match(outcome.comment!, /^## Docs review: needs a human/);
-    assert.ok(
-      outcome.comment!.includes(
-        '- `docs/activity-dialog/analyst.md:12`: Quantity is preset. the field is hidden, so the value is forced'
-      )
-    );
-    assert.ok(outcome.comment!.includes('- `x:3`: Quantity is preset.'));
-    // Advice only, never a gate
-    assert.match(outcome.comment!, /never blocks/);
-    assert.match(outcome.comment!, /Cost: \$0\.90/);
-    assert.ok(outcome.comment!.endsWith(`[Workflow run](${RUN})`));
-  });
-
-  // A required item nobody checked was not reviewed, so it is not clean
-  test('an unchecked required item adds the label', () => {
-    const outcome = reviewOutcome(
-      [review({ missing: ['docs/a.md:4'], ok: false })],
-      RUN
-    );
-
-    assert.equal(outcome.label, 'add');
-    assert.ok(outcome.comment!.includes('- not checked: `docs/a.md:4`'));
-  });
-
-  test('a missing or rejected credential skips with a warning, no label', () => {
-    for (const credential of ['missing', 'rejected'] as const) {
-      const outcome = reviewOutcome(
-        [review({ credential, ok: false, problems: ['no token'] })],
-        RUN
-      );
-
-      assert.equal(outcome.comment, null);
-      assert.equal(outcome.label, 'keep');
-      assert.equal(outcome.warnings.length, 1);
-      assert.match(outcome.warnings[0], new RegExp(`credential ${credential}`));
-    }
-  });
-
-  // An error is no verdict: the label stays as the last review left it
-  test('a review that crashed or errored warns and keeps the label', () => {
-    const outcome = reviewOutcome(
-      [review({ ok: false, problems: ['claude printed no JSON result'] })],
-      RUN
-    );
-
-    assert.equal(outcome.comment, null);
-    assert.equal(outcome.label, 'keep');
-    assert.match(outcome.warnings[0], /activity-dialog.*no JSON result/);
-  });
-
-  // A warning is one annotation line, the full output is in the log
-  test('a warning keeps only the first line of each problem', () => {
-    const outcome = reviewOutcome(
-      [
-        review({
-          ok: false,
-          problems: ['claude printed no JSON result:\n{"a":1}\n{"b":2}']
-        })
-      ],
-      RUN
-    );
-
-    assert.deepEqual(outcome.warnings, [
-      'review of activity-dialog did not finish: claude printed no JSON result:'
-    ]);
-  });
-
-  test('one flagged doc adds the label even when another is clean', () => {
-    const outcome = reviewOutcome(
-      [
-        review({ id: 'a' }),
-        review({ id: 'b', ok: false, unsupported: [claim] })
-      ],
-      RUN
-    );
-
-    assert.equal(outcome.label, 'add');
-    assert.ok(outcome.comment!.includes('### `b`, pr review'));
-    assert.ok(!outcome.comment!.includes('### `a`'));
-  });
-
-  test('a clean doc next to a crashed one keeps the label', () => {
-    const outcome = reviewOutcome(
-      [review({ id: 'a' }), review({ id: 'b', ok: false, problems: ['x'] })],
-      RUN
-    );
-
-    assert.equal(outcome.label, 'keep');
   });
 });
