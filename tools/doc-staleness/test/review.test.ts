@@ -11,6 +11,7 @@ import {
   REVIEW_SCHEMA,
   reviewArgs,
   reviewItems,
+  verifiedCommitIn,
   selectItems,
   type ReviewConfig
 } from '../src/review.ts';
@@ -319,6 +320,48 @@ describe('reviewItems', () => {
     );
   });
 
+  // In CI, record moves the verified commit before the review runs, so the
+  // review is given the one from before the regen
+  test('an explicit base overrides the verified commit', () => {
+    const asked: string[] = [];
+    const result = reviewItems(
+      makeRepo(edit(DIALOG, 'Type.BUY', 'Type.SELL')),
+      makeManifest({ recorded: { ...recorded, verifiedCommit: 'head456' } }),
+      false,
+      {
+        ...git([{ file: DIALOG, status: 'modified' }]),
+        changesSince: (since) => {
+          asked.push(since);
+
+          return [{ file: DIALOG, status: 'modified' }];
+        }
+      },
+      'base123'
+    );
+
+    assert.equal(result.mode, 'pr');
+    assert.equal(result.base, 'base123');
+    assert.deepEqual(asked, ['base123']);
+    assert.deepEqual(
+      result.required.map(({ reason }) => reason),
+      ['cited code changed']
+    );
+  });
+
+  test('an explicit null base, a doc never verified before, is full', () => {
+    const result = reviewItems(
+      makeRepo(),
+      makeManifest({ recorded }),
+      false,
+      git([]),
+      null
+    );
+
+    assert.equal(result.mode, 'full');
+    assert.equal(result.base, null);
+    assert.equal(result.required.length, result.total);
+  });
+
   test('pr mode requires changed doc lines, and all of a new doc', () => {
     const result = reviewItems(
       makeRepo(),
@@ -438,5 +481,29 @@ describe('reviewArgs', () => {
 
     assert.equal(args[1], '/review-docs feature');
     assert.equal(args[3], 'claude-opus-5-5');
+  });
+
+  // The reviewer lists its items itself, so it must use the same base
+  test('an explicit base reaches the review command', () => {
+    const args = reviewArgs(config, 'feature', false, {}, 'base123');
+
+    assert.equal(args[1], '/review-docs feature --since base123');
+  });
+});
+
+describe('verifiedCommitIn', () => {
+  test('reads the verified commit of a manifest', () => {
+    const manifest = JSON.stringify(
+      makeManifest({
+        recorded: { promptHash: 'p', sourceHash: 's', verifiedCommit: 'abc' }
+      })
+    );
+
+    assert.equal(verifiedCommitIn(manifest), 'abc');
+  });
+
+  test('null for a manifest that did not exist or was never recorded', () => {
+    assert.equal(verifiedCommitIn(undefined), null);
+    assert.equal(verifiedCommitIn(JSON.stringify(makeManifest())), null);
   });
 });

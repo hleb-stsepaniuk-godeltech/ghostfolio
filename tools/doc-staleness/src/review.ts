@@ -270,14 +270,17 @@ export interface ReviewItems {
 
 // The base is the verified commit, which regen never moves, so the review
 // sees the regen's doc edits and the PR's code changes together. Without
-// a verified commit there is no base, and every item is required.
+// a verified commit there is no base, and every item is required. `record`
+// does move it, so a review after one is given the earlier base: a commit,
+// or null for a doc that had none.
 export function reviewItems(
   repo: Repo,
   manifest: Manifest,
   full: boolean,
-  git: ReviewGit
+  git: ReviewGit,
+  since?: string | null
 ): ReviewItems {
-  const base = manifest.recorded.verifiedCommit;
+  const base = since === undefined ? manifest.recorded.verifiedCommit : since;
   // A missing doc would make an empty, clean review
   const items = manifest.docs.flatMap(({ path }) => {
     const markdown = repo.readFile(path);
@@ -464,6 +467,18 @@ export function assessReview(required: RequiredItem[], output: unknown) {
   return { missing, ok: problems.length === 0, problems, unsupported };
 }
 
+// The verified commit of a manifest as text, such as one read at an earlier
+// commit. null when it did not exist then or was never recorded.
+export function verifiedCommitIn(manifestText: string | undefined) {
+  if (manifestText === undefined) {
+    return null;
+  }
+
+  return (
+    (JSON.parse(manifestText) as Manifest).recorded?.verifiedCommit ?? null
+  );
+}
+
 export function loadReviewConfig(repoRoot: string): ReviewConfig {
   return JSON.parse(readFileSync(join(repoRoot, REVIEW_CONFIG_PATH), 'utf8'));
 }
@@ -473,11 +488,13 @@ export function reviewArgs(
   config: ReviewConfig,
   id: string,
   full: boolean,
-  env: Record<string, string | undefined>
+  env: Record<string, string | undefined>,
+  // The reviewer lists its items itself, so it needs the same base
+  since?: string | null
 ) {
   return [
     '-p',
-    `/review-docs ${id}${full ? ' --full' : ''}`,
+    `/review-docs ${id}${full ? ' --full' : ''}${since ? ` --since ${since}` : ''}`,
     '--model',
     env[config.modelEnv]?.trim() || config.model,
     // Per-turn usage, so the report can show the peak context
