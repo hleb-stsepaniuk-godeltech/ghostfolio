@@ -372,6 +372,10 @@ export class AccountService {
     return account;
   }
 
+  // Adds the amount to the account's current balance and stores the result
+  // at `date`. That is only right for today: for a past date, the stored
+  // balance already includes everything after it, and later balances stay
+  // unchanged.
   public async updateAccountBalance({
     accountId,
     amount,
