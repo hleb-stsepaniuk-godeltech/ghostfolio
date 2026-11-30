@@ -6,3 +6,7 @@
 /apps/client/src/polyfills.ts
 /dist
 /test/import
+# Written by the doc regen and `record`, never edited by hand
+/docs/*/analyst.md
+/docs/*/developer.md
+/docs/*/manifest.json
