@@ -13,13 +13,15 @@ Every input file is above in a `<document>` with its repo path. The same files a
 
 ## 2. Quote, then write
 
-Ground every claim in code before you write it:
+A quote grounds a claim. It doesn't decide what the docs cover. First list every behaviour of the source set that the sections in `docs/doc-template.md` ask for. Then ground each one in code before you write it:
 
 1. Find the symbol that decides the claim.
 2. Copy the piece of its code that shows the claim, word for word. That is the quote.
 3. Write the claim and cite the symbol. Add the quote to the doc's quote file, as `docs/doc-rules.md` describes.
 
-A claim with no quote is not written. If the quote doesn't show the claim, change the claim, never the quote.
+- When no single piece shows the whole claim, cite each symbol the claim needs, each with the quote that shows its part. Never drop a behaviour only because it takes several quotes.
+- If the quote doesn't show the claim, change the claim, never the quote.
+- Leave a behaviour out only when no code in the source set shows it. Name each one you left out in Notes.
 
 Scratch mode: write each doc in `<run>` whole, at its path, from the sections for its owner in `docs/doc-template.md`. Then write its quote file whole.
 
