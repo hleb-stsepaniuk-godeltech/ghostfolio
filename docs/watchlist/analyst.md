@@ -1,86 +1,93 @@
-# Add a symbol to the watchlist: analyst doc
+# Watchlist: add a symbol
 
 ## What this screen does
 
-The user adds an asset to their watchlist from a dialog called Add asset to watchlist. They reach it with the add button on the Watchlist page. They can also open the address of the dialog directly. The dialog has one field, Name, symbol or ISIN.
+The user adds an asset to their watchlist from a dialog called Add asset to watchlist. The dialog opens on top of the Watchlist page. The user reaches it with the add button on that page.
 
 ## Flow
 
-1. The user opens the Watchlist page. The page loads the list. [ACT-01]
-2. The user selects the add button. The Add asset to watchlist dialog opens over the page. [ACT-02, ACT-03, ACT-13]
-3. The user types in Name, symbol or ISIN and picks a suggestion. [ACT-05]
-4. Save becomes enabled once the picked suggestion has a data source and a symbol. [ACT-06]
-5. The user selects Save. The dialog closes and hands over the data source and symbol. [ACT-07]
-6. The app sends the data source and symbol to add the item. [ACT-08]
-7. On success the list reloads and the user is back on the Watchlist page. [ACT-09]
+1. The user opens the Watchlist page and sees the add button when allowed. [ACT-01]
+2. The user opens the Add to Watchlist page, which shows the dialog. [ACT-02, ACT-14]
+3. The user types into the Name, symbol or ISIN field. [ACT-04, ACT-05]
+4. The user picks an asset from the results. [ACT-06]
+5. The user presses Save. [ACT-09]
+6. The app sends the asset to the server. [ACT-11]
+7. The dialog closes and the Watchlist page reloads its list. [ACT-12]
 
-**2a. The user has no add button.** The button is shown only with the permission and the scope to create watchlist items. [ACT-03] The flow ends.
+**2a. The user lacks the permission or scope to add items.**
+The app skips the dialog and shows the Watchlist page. [ACT-03]
+The flow ends.
 
-**2b. The user opens the add address directly without the permission or the scope.** No dialog opens. The user returns to the Watchlist page and sees no message. [ACT-04] Returns to step 1.
+**3a. The user presses Cancel or Close.**
+The dialog closes without a value and the Watchlist page shows. [ACT-08, ACT-10]
+The flow ends.
 
-**5a. The user selects Cancel or Close.** The dialog closes and nothing is sent. [ACT-11] Returns to step 1.
+**3b. The user leaves the page with the browser navigation.**
+The dialog closes with the page. [ACT-15]
+The flow ends.
 
-**5b. The user closes the dialog in another way.** Nothing is sent and the user returns to the Watchlist page. [ACT-12] Returns to step 1.
+**5a. The user presses Enter instead of Save.**
+The form saves only when it counts as valid. [ACT-07]
+Continues at step 6.
 
-**6a. The server rejects the request.** The user returns to the Watchlist page. The list is not reloaded and no message shows. [ACT-10] Returns to step 1.
+**6a. The server request fails.**
+The user returns to the Watchlist page without a message, and the list doesn't reload. [ACT-13]
+The flow ends.
 
 ## Which fields apply
 
-| Field                 | Cell     | Source                                                                                  |
-| --------------------- | -------- | --------------------------------------------------------------------------------------- |
-| Name, symbol or ISIN¹ | required | [searchSymbol][dialog-html], [createWatchlistItemForm][dialog], [validator][dialog] |
-
-¹ The field starts empty. It counts as filled only after the user picks a suggestion that has a data source and a symbol. Typed text alone leaves Save disabled.
+| Field                | Cell     | Source                                                    |
+| -------------------- | -------- | --------------------------------------------------------- |
+| Name, symbol or ISIN | required | [searchSymbol][dlgtpl] [createWatchlistItemForm][dlg] |
 
 Legend:
 
-- required: shown, and the form can't be saved while it's empty.
-- entered: shown, optional, starts empty.
-- preset N: shown with N filled in, the user can change it.
-- forced N: always N, the user can't change it.
-- from account: set from the selected account's currency, else the user's base currency.
-- not used: hidden, and its value isn't saved.
+| Cell         | Meaning                                                                                                            |
+| ------------ | ------------------------------------------------------------------------------------------------------------------ |
+| required     | Shown, and the form can't be saved while it's empty.                                                               |
+| entered      | Shown, optional, starts empty.                                                                                     |
+| preset N     | Shown with N filled in, the user can change it.                                                                    |
+| forced N     | Always N. The user can't change it, because it's hidden or locked.                                                 |
+| from account | Set from the selected account's currency, else the user's base currency. A footnote says whether the user sees it. |
+| not used     | Hidden, and its value isn't saved.                                                                                 |
 
 ## Rules
 
-| ID     | Rule                                                                                                      | Source                                                                  |
-| ------ | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| ACT-01 | The Watchlist page loads the list when it opens. A failed load shows an empty list.                       | [ngOnInit][list], [loadWatchlistData][list]                             |
-| ACT-02 | The add dialog has its own address under the Watchlist page and opens over the page.                      | [routes][routes], [internalRoutes][route-defs]                          |
-| ACT-03 | The add button shows only when the user has the create permission and the create scope for the watchlist. | [hasPermissionToCreateWatchlistItem][list], [hasScope][scopes]          |
-| ACT-04 | Without the create permission or without the create scope, the dialog doesn't open. The user returns.     | [ngOnInit][host], [navigateBack][host]                                  |
-| ACT-05 | The user picks the symbol from search suggestions. What the search offers is decided outside this doc.    | [searchSymbol][dialog-html]                                             |
-| ACT-06 | Save stays disabled until a suggestion with a data source and a symbol is picked.                         | [validator][dialog], [createWatchlistItemForm][dialog]                  |
-| ACT-07 | Save closes the dialog and hands the data source and symbol to the page behind it.                        | [onSubmit][dialog]                                                      |
-| ACT-08 | After the dialog closes with a data source and a symbol, the app sends only those two values.             | [openDialog][host], [postWatchlistItem][data]                           |
-| ACT-09 | When the request succeeds, the list reloads and the user returns to the Watchlist page.                   | [openDialog][host], [triggerRefresh][service], [loadWatchlistData][list] |
-| ACT-10 | When the request fails, the user returns to the Watchlist page. No message shows and the list stays.      | [openDialog][host]                                                      |
-| ACT-11 | The close button reads Cancel once the field was changed, else Close. Both close without saving.         | [onCancel][dialog-html]                                                 |
-| ACT-12 | A close without a data source and a symbol sends nothing and returns the user to the Watchlist page.      | [openDialog][host]                                                      |
-| ACT-13 | The dialog is full screen width on mobile devices and a fixed width on other devices.                     | [openDialog][host]                                                      |
+| ID     | Rule                                                                                  | Source |
+| ------ | ------------------------------------------------------------------------------------- | ------ |
+| ACT-01 | The add button shows only with the create permission and the create scope.            | [GfHomeWatchlistComponent.constructor][list] |
+| ACT-02 | The Add to Watchlist page sits under the Watchlist page and shows the dialog.         | [routes][pageroutes] |
+| ACT-03 | Without the permission or scope, the user goes back to the Watchlist page.            | [ngOnInit][host] [navigateBack][host] |
+| ACT-04 | The dialog has one search field, labelled Name, symbol or ISIN.                       | [searchSymbol][dlgtpl] |
+| ACT-05 | The search field can't be empty.                                                      | [createWatchlistItemForm][dlg] |
+| ACT-06 | The form counts as incomplete until the chosen asset has a data source and a symbol. | [validator][dlg] |
+| ACT-07 | Pressing Enter in the form saves only when the form is valid.                         | [onSubmit][dlgtpl] |
+| ACT-08 | Cancel or Close closes the dialog without a value.                                    | [onCancel][dlg] |
+| ACT-09 | Save closes the dialog and hands over the chosen data source and symbol.              | [onSubmit][dlg] |
+| ACT-10 | A dialog closed without a data source and symbol saves nothing and goes back.         | [openDialog][host] |
+| ACT-11 | A chosen asset is posted to the watchlist endpoint of the server.                     | [openDialog][host] [DataService.postWatchlistItem][dataservice] |
+| ACT-12 | After a successful save, the Watchlist page reloads its list and shows again.         | [openDialog][host] [HomeWatchlistService.triggerRefresh][svc] [GfHomeWatchlistComponent.constructor][list] |
+| ACT-13 | After a failed save, the user goes back and sees no message.                          | [openDialog][host] |
+| ACT-14 | The dialog is full width on mobile devices and a fixed width elsewhere.               | [openDialog][host] |
+| ACT-15 | The dialog closes when the user leaves the page.                                      | [ngOnDestroy][host] |
 
 ## Behaviour to confirm
 
-| ID   | Behaviour                                                                                                                                                  | Source                                       |
-| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| Q-01 | The user can add a symbol that is already on the list. The app sends the request without a check. Confirm what the server does.                            | [openDialog][host]                           |
-| Q-02 | A rejected request and a missing permission both return the user to the Watchlist page without a message. Confirm that no message is wanted.               | [openDialog][host], [ngOnInit][host]         |
-| Q-03 | The Enter key calls Save only when the form is valid. The form always carries an error object, so that call never runs. Confirm what Enter should do.      | [validator][dialog], [onSubmit][dialog-html] |
+| ID   | Behaviour                                                                                                                                         | Source |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Q-01 | Enter saves only for a valid form. The form check returns an error object even when complete, so Enter may never save. Confirm Enter should save. | [onSubmit][dlgtpl] [validator][dlg] |
+| Q-02 | A failed save returns the user to the list with no message. Confirm whether the user should be told.                                              | [openDialog][host] |
 
 ## Not covered here
 
-- Which roles get the create permission, and how the server checks the request.
-- What the server does with duplicates, unknown symbols or assets without a currency.
-- How the symbol search finds and ranks suggestions.
-- How the list shows items and how the user removes one.
-- Granting the scope to a delegated access.
+- How the search field finds and ranks assets.
+- Checks the server runs on the posted asset.
+- Showing, sorting and deleting watchlist items.
 
-[data]: ../../libs/ui/src/lib/services/data.service.ts
-[dialog]: ../../apps/client/src/app/components/home-watchlist/create-watchlist-item-dialog/create-watchlist-item-dialog.component.ts
-[dialog-html]: ../../apps/client/src/app/components/home-watchlist/create-watchlist-item-dialog/create-watchlist-item-dialog.html
-[host]: ../../apps/client/src/app/components/home-watchlist/watchlist-dialog-host/watchlist-dialog-host.component.ts
 [list]: ../../apps/client/src/app/components/home-watchlist/home-watchlist.component.ts
-[route-defs]: ../../libs/common/src/lib/routes/routes.ts
-[routes]: ../../apps/client/src/app/pages/home/home-page.routes.ts
-[scopes]: ../../libs/common/src/lib/scopes.ts
-[service]: ../../apps/client/src/app/components/home-watchlist/home-watchlist.service.ts
+[pageroutes]: ../../apps/client/src/app/pages/home/home-page.routes.ts
+[host]: ../../apps/client/src/app/components/home-watchlist/watchlist-dialog-host/watchlist-dialog-host.component.ts
+[dlgtpl]: ../../apps/client/src/app/components/home-watchlist/create-watchlist-item-dialog/create-watchlist-item-dialog.html
+[dlg]: ../../apps/client/src/app/components/home-watchlist/create-watchlist-item-dialog/create-watchlist-item-dialog.component.ts
+[dataservice]: ../../libs/ui/src/lib/services/data.service.ts
+[svc]: ../../apps/client/src/app/components/home-watchlist/home-watchlist.service.ts
