@@ -52,12 +52,11 @@ For readers who never open the code. No code spans or citations anywhere except 
 Sections, in this order:
 
 1. **What this screen does.** Two to four sentences: what the user does here, and how they get here.
-2. **Activity types.** One table row per type the user can pick: label, what it records, how it differs. Columns: Type, What it records, Source.
-3. **Flow.** The main path and its branches, see below.
-4. **Which fields apply.** The field matrix, see below.
-5. **Rules.** Table `| ID | Rule | Source |`, one behaviour per row, IDs `ACT-NN`.
-6. **Behaviour to confirm.** Table `| ID | Behaviour | Source |`, IDs `Q-NN`. Each row states what the code does today, neutrally, and what an analyst should confirm. No verdict.
-7. **Not covered here.** What a reader might expect here but lives elsewhere, as a plain list.
+2. **Flow.** The main path and its branches, see below.
+3. **Which fields apply.** The field matrix, see below.
+4. **Rules.** Table `| ID | Rule | Source |`, one behaviour per row, IDs `ACT-NN`.
+5. **Behaviour to confirm.** Table `| ID | Behaviour | Source |`, IDs `Q-NN`. Each row states what the code does today, neutrally, and what an analyst should confirm. No verdict.
+6. **Not covered here.** What a reader might expect here but lives elsewhere, as a plain list.
 
 ### Flow
 
@@ -74,7 +73,7 @@ Sections, in this order:
 
 ### Field matrix
 
-One row per field the user can see in any type, one column per activity type, plus a Source column. Rows follow the order on screen. The field that picks the type is not a row, since its value is the column. Every cell is exactly one of:
+Table `| Field | Cell | Source |`, one row per field the user can see. Rows follow the order on screen. Every cell is exactly one of:
 
 | Cell         | Meaning                                                                                                            |
 | ------------ | ------------------------------------------------------------------------------------------------------------------ |
@@ -83,19 +82,18 @@ One row per field the user can see in any type, one column per activity type, pl
 | preset N     | Shown with N filled in, the user can change it.                                                                    |
 | forced N     | Always N. The user can't change it, because it's hidden or locked.                                                 |
 | from account | Set from the selected account's currency, else the user's base currency. A footnote says whether the user sees it. |
-| not used     | Hidden, and its value isn't saved for this type.                                                                   |
+| not used     | Hidden, and its value isn't saved.                                                                                 |
 
 N is a value or a short description of where the value comes from, such as `preset today` or `preset the asset's currency`. No other cell text is allowed. When none fits, pick the closest and say what differs in a footnote.
 
 - Repeat the legend under the matrix.
 - Cells describe create mode. Clone and update differences go in footnotes.
-- A cell comes from three places in the code. Check all three for every field before writing it:
+- A cell comes from two places in the code. Check both for every field before writing it:
   1. The starting value. It can come from the code that opens the screen, such as a host that passes defaults per mode, and from the form's initial values. A default such as today's date or the only account is a preset.
-  2. What picking the type sets, enables or disables.
-  3. Whether the template hides the field, such as a `[class.d-none]` wrapper.
-- A field that gets a value and is hidden or locked is forced, never preset. A field that is locked for one type and editable for others is forced for that type.
+  2. Whether the template hides the field, such as a `[class.d-none]` wrapper.
+- A field that gets a value and is hidden or locked is forced, never preset.
 - A cell that depends on something else, such as the mode or the account, gets a footnote marker `¹` and a footnote under the matrix that states the condition.
-- The Source column links the symbols that decide the visibility and each value that a type sets.
+- The Source column links the symbols that decide the visibility and the value.
 
 ## Developer doc
 
@@ -106,8 +104,7 @@ Sections, in this order:
 1. **Map.** Table `| File | Role | Source |`: each file of the source set that holds feature logic, and what it decides. Each job a role names links the symbol that does it. Name fewer jobs rather than link one symbol for four.
 2. **Lifecycle flow.** Numbered steps from the route to the request: what opens the dialog, what it gets, how the form is built, what happens on submit and on close. Each step cites its code.
 3. **Invariants and gotchas.** Table `| ID | Gotcha | Source |`, IDs `DEV-NN`. Things that break when someone changes the code without knowing them: ordering, timing, values sent only in one mode, hidden controls that still validate. A method that several handlers call, such as a sync method, gets a row that names every caller.
-4. **Adding an activity type.** Every place a new type must be added, as a numbered list with a citation per place. Find them by searching the source set for every quoted literal of an existing type, such as `'VALUABLE'` and `'LIABILITY'`. Each hit is a place, or the list says why not.
-5. **Tests.** What tests cover this feature today, by file. If there are none, say so.
+4. **Tests.** What tests cover this feature today, by file. If there are none, say so.
 
 ## Row lifecycle
 

@@ -1,0 +1,32 @@
+{
+  "id": "watchlist",
+  "title": "Add a symbol to the watchlist",
+  "root": "apps/client/src/app/components/home-watchlist",
+  "entry": "apps/client/src/app/components/home-watchlist/watchlist-dialog-host/watchlist-dialog-host.component.ts",
+  "docs": [
+    {
+      "owner": "analyst",
+      "path": "docs/watchlist/analyst.md"
+    },
+    {
+      "owner": "developer",
+      "path": "docs/watchlist/developer.md"
+    }
+  ],
+  "include": [
+    "apps/client/src/app/components/home-watchlist/home-watchlist.component.ts",
+    "apps/client/src/app/components/home-watchlist/home-watchlist.html",
+    "apps/client/src/app/pages/home/home-page.routes.ts",
+    "libs/common/src/lib/dtos/create-watchlist-item.dto.ts"
+  ],
+  "exclude": [],
+  "prompts": [
+    ".claude/commands/regen-docs.md",
+    "docs/doc-rules.md"
+  ],
+  "recorded": {
+    "promptHash": "f748d8cfd2454b1932887bce7d4bd645b8908b1315016bda86e7ef76003b8050",
+    "sourceHash": "e291c80b7869652b59657d03dabee1418f4b029cef0773fccbfe002a72ffa391",
+    "verifiedCommit": "12d20b76a19e4eb3715c77471984421cdbc27b21"
+  }
+}
