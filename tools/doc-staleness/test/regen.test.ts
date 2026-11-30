@@ -214,8 +214,6 @@ describe('check --docs-only', () => {
 
 describe('claudeArgs', () => {
   const config: RegenConfig = {
-    allowedTools: ['Read'],
-    disallowedTools: ['Bash', 'WebFetch'],
     instructions: 'prompts/regen.md',
     model: 'some-model',
     modelEnv: 'DOC_REGEN_MODEL'
@@ -250,15 +248,18 @@ describe('claudeArgs', () => {
     assert.equal(valueOf(args, '--model'), 'other-model');
   });
 
+  test('has only the file tools, no shell, agents or other built-ins', () => {
+    const args = claudeArgs(config, makeManifest(), {});
+
+    assert.equal(valueOf(args, '--tools'), 'Read,Grep,Glob,Edit,Write');
+    assert.equal(args.includes('--disallowedTools'), false);
+  });
+
   test('may write only the docs and their quote files, and run no command', () => {
     const args = claudeArgs(config, makeManifest(), {});
-    const allowed = args.slice(
-      args.indexOf('--allowedTools') + 1,
-      args.indexOf('--disallowedTools')
-    );
+    const allowed = args.slice(args.indexOf('--allowedTools') + 1);
 
     assert.deepEqual(allowed, [
-      'Read',
       'Edit(docs/feature/analyst.md)',
       'Write(docs/feature/analyst.md)',
       'Edit(docs/feature/analyst.quotes.json)',
@@ -267,10 +268,6 @@ describe('claudeArgs', () => {
       'Write(docs/feature/developer.md)',
       'Edit(docs/feature/developer.quotes.json)',
       'Write(docs/feature/developer.quotes.json)'
-    ]);
-    assert.deepEqual(args.slice(args.indexOf('--disallowedTools') + 1), [
-      'Bash',
-      'WebFetch'
     ]);
     assert.equal(
       args.some((arg) => arg.includes('cli.ts')),

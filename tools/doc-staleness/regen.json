@@ -1,7 +1,5 @@
 {
   "model": "claude-sonnet-5-5",
   "modelEnv": "DOC_REGEN_MODEL",
-  "instructions": "tools/doc-staleness/prompts/regen.md",
-  "allowedTools": [],
-  "disallowedTools": ["Agent", "Bash", "NotebookEdit", "WebFetch", "WebSearch"]
+  "instructions": "tools/doc-staleness/prompts/regen.md"
 }

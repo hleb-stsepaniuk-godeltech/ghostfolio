@@ -32,10 +32,8 @@ export interface RegenPlan {
   sources: DescribedEntry[];
 }
 
-// Model and tools of the headless run, shared by local runs and CI (#7)
+// Model and prompt of the headless run, shared by local runs and CI (#7)
 export interface RegenConfig {
-  allowedTools: string[];
-  disallowedTools: string[];
   // The prompt file sent after the input files. The manifest lists it as a
   // prompt too, so a change to it rewrites the docs.
   instructions: string;
@@ -234,6 +232,10 @@ export function buildRegenInput(
   };
 }
 
+// The only tools a run has. Every other built-in, such as Bash, agents,
+// skills or workflows, is not loaded at all, so it needs no deny rule.
+export const RUN_TOOLS = ['Read', 'Grep', 'Glob', 'Edit', 'Write'];
+
 // The run reads its own folder and writes only the docs and their quote
 // files. It gets no shell, so it can't plan, diff or check: the runner does.
 // The prompt comes on stdin.
@@ -261,11 +263,11 @@ export function claudeArgs(
     '--setting-sources',
     'project',
     ...(resume ? ['--resume', resume] : []),
+    '--tools',
+    RUN_TOOLS.join(','),
+    // Edits and writes need permission, granted for these paths only
     '--allowedTools',
-    ...config.allowedTools,
-    ...docTools,
-    '--disallowedTools',
-    ...config.disallowedTools
+    ...docTools
   ];
 }
 
